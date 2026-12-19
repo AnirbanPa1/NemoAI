@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name":"Nemo","slug":"nemo-finance","version":"1.0.0","scheme":"nemofinance",
+    "orientation":"portrait","userInterfaceStyle":"light","icon":"./assets/nemo-icon.png",
+    "ios":{"bundleIdentifier":"app.nemofinance.mobile","supportsTablet":true},
+    "android":{"package":"app.nemofinance.mobile","adaptiveIcon":{"foregroundImage":"./assets/nemo-wave.png","backgroundColor":"#E1EEE4"}},
+    "plugins":["expo-router","expo-secure-store","expo-notifications","./plugins/with-windows-cmake.cjs",
+      ["expo-audio",{"microphonePermission":"Nemo uses your microphone when you choose voice setup.","enableBackgroundPlayback":false,"enableBackgroundRecording":false}],
+      ["expo-splash-screen",{"backgroundColor":"#F7F6EF","image":"./assets/nemo-wave.png","imageWidth":172}]
+    ]
+  }
+}

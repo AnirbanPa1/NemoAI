@@ -1,0 +1,309 @@
+{
+  "profile": {
+    "step": 7,
+    "complete": true,
+    "name": "Asha Rao",
+    "age": 29,
+    "employment": "Employed",
+    "occupation": "Designer",
+    "currency": "INR",
+    "income": [
+      {
+        "name": "Salary",
+        "amount": 5400000,
+        "frequency": "monthly"
+      },
+      {
+        "name": "Freelance",
+        "amount": 1200000,
+        "frequency": "quarterly"
+      }
+    ],
+    "expenses": {
+      "Housing": 1400000,
+      "Groceries": 480000,
+      "Transportation": 240000,
+      "Utilities and bills": 310000,
+      "Shopping": 170000,
+      "Entertainment": 130000,
+      "Subscriptions": 79800,
+      "Healthcare": 110000
+    },
+    "savings": 9200000,
+    "debt": 6500000,
+    "commitments": [
+      {
+        "name": "Education loan",
+        "amount": 450000,
+        "includedInExpenses": false
+      }
+    ],
+    "intentions": [
+      "Build savings",
+      "Reduce debt"
+    ],
+    "challenges": [
+      "Difficulty saving money"
+    ],
+    "voiceFields": [],
+    "customCategories": []
+  },
+  "transactions": [
+    {
+      "type": "income",
+      "date": "2026-10-01",
+      "amount": 5400000,
+      "category": "Income",
+      "description": "Monthly salary"
+    },
+    {
+      "type": "expense",
+      "date": "2026-10-02",
+      "amount": 1400000,
+      "category": "Housing",
+      "description": "Housing rent"
+    },
+    {
+      "type": "expense",
+      "date": "2026-10-03",
+      "amount": 85000,
+      "category": "Transportation",
+      "description": "Metro rail"
+    },
+    {
+      "type": "expense",
+      "date": "2026-10-04",
+      "amount": 240000,
+      "category": "Groceries",
+      "description": "Green grocery"
+    },
+    {
+      "type": "expense",
+      "date": "2026-10-05",
+      "amount": 29900,
+      "category": "Subscriptions",
+      "description": "Spotify subscription"
+    },
+    {
+      "type": "expense",
+      "date": "2026-10-06",
+      "amount": 125000,
+      "category": "Utilities and bills",
+      "description": "Electricity bill"
+    },
+    {
+      "type": "expense",
+      "date": "2026-10-07",
+      "amount": 80000,
+      "category": "Entertainment",
+      "description": "Local cinema"
+    },
+    {
+      "type": "expense",
+      "date": "2026-10-08",
+      "amount": 75000,
+      "category": "Healthcare",
+      "description": "Corner pharmacy"
+    },
+    {
+      "type": "expense",
+      "date": "2026-10-09",
+      "amount": 170000,
+      "category": "Shopping",
+      "description": "Online retail"
+    },
+    {
+      "type": "refund",
+      "date": "2026-10-10",
+      "amount": 50000,
+      "category": "Shopping",
+      "description": "Online retail refund"
+    },
+    {
+      "type": "transfer",
+      "date": "2026-10-11",
+      "amount": 400000,
+      "category": "Other",
+      "description": "Savings transfer"
+    },
+    {
+      "type": "income",
+      "date": "2026-11-01",
+      "amount": 5400000,
+      "category": "Income",
+      "description": "Monthly salary"
+    },
+    {
+      "type": "expense",
+      "date": "2026-11-02",
+      "amount": 1400000,
+      "category": "Housing",
+      "description": "Housing rent"
+    },
+    {
+      "type": "expense",
+      "date": "2026-11-03",
+      "amount": 85000,
+      "category": "Transportation",
+      "description": "Metro rail"
+    },
+    {
+      "type": "expense",
+      "date": "2026-11-04",
+      "amount": 225000,
+      "category": "Groceries",
+      "description": "Green grocery"
+    },
+    {
+      "type": "expense",
+      "date": "2026-11-05",
+      "amount": 29900,
+      "category": "Subscriptions",
+      "description": "Spotify subscription"
+    },
+    {
+      "type": "expense",
+      "date": "2026-11-06",
+      "amount": 125000,
+      "category": "Utilities and bills",
+      "description": "Electricity bill"
+    },
+    {
+      "type": "expense",
+      "date": "2026-11-07",
+      "amount": 80000,
+      "category": "Entertainment",
+      "description": "Local cinema"
+    },
+    {
+      "type": "expense",
+      "date": "2026-11-08",
+      "amount": 110000,
+      "category": "Healthcare",
+      "description": "Corner pharmacy"
+    },
+    {
+      "type": "expense",
+      "date": "2026-11-09",
+      "amount": 170000,
+      "category": "Shopping",
+      "description": "Online retail"
+    },
+    {
+      "type": "refund",
+      "date": "2026-11-10",
+      "amount": 50000,
+      "category": "Shopping",
+      "description": "Online retail refund"
+    },
+    {
+      "type": "transfer",
+      "date": "2026-11-11",
+      "amount": 400000,
+      "category": "Other",
+      "description": "Savings transfer"
+    },
+    {
+      "type": "income",
+      "date": "2026-12-01",
+      "amount": 5400000,
+      "category": "Income",
+      "description": "Monthly salary"
+    },
+    {
+      "type": "expense",
+      "date": "2026-12-02",
+      "amount": 1400000,
+      "category": "Housing",
+      "description": "Housing rent"
+    },
+    {
+      "type": "expense",
+      "date": "2026-12-03",
+      "amount": 85000,
+      "category": "Transportation",
+      "description": "Metro rail"
+    },
+    {
+      "type": "expense",
+      "date": "2026-12-04",
+      "amount": 240000,
+      "category": "Groceries",
+      "description": "Green grocery"
+    },
+    {
+      "type": "expense",
+      "date": "2026-12-05",
+      "amount": 29900,
+      "category": "Subscriptions",
+      "description": "Spotify subscription"
+    },
+    {
+      "type": "expense",
+      "date": "2026-12-06",
+      "amount": 125000,
+      "category": "Utilities and bills",
+      "description": "Electricity bill"
+    },
+    {
+      "type": "expense",
+      "date": "2026-12-07",
+      "amount": 80000,
+      "category": "Entertainment",
+      "description": "Local cinema"
+    },
+    {
+      "type": "expense",
+      "date": "2026-12-08",
+      "amount": 110000,
+      "category": "Healthcare",
+      "description": "Corner pharmacy"
+    },
+    {
+      "type": "expense",
+      "date": "2026-12-09",
+      "amount": 170000,
+      "category": "Shopping",
+      "description": "Online retail"
+    },
+    {
+      "type": "refund",
+      "date": "2026-12-10",
+      "amount": 50000,
+      "category": "Shopping",
+      "description": "Online retail refund"
+    },
+    {
+      "type": "transfer",
+      "date": "2026-12-11",
+      "amount": 400000,
+      "category": "Other",
+      "description": "Savings transfer"
+    }
+  ],
+  "budgets": [
+    {
+      "month": "2026-12",
+      "category": null,
+      "amount": 2700000
+    },
+    {
+      "month": "2026-12",
+      "category": "Groceries",
+      "amount": 450000
+    },
+    {
+      "month": "2026-12",
+      "category": "Shopping",
+      "amount": 150000
+    }
+  ],
+  "goals": [
+    {
+      "name": "Emergency fund",
+      "target": 15000000,
+      "initial": 6200000,
+      "deadline": "2027-09-01"
+    }
+  ]
+}

@@ -1,0 +1,31 @@
+import {Tabs} from 'expo-router';
+import {CircleUserRound,House,List,MessageCircle,Target} from 'lucide-react-native';
+import {StyleSheet,View} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {color} from '../../src/ui';
+
+export const unstable_settings={initialRouteName:'home'};
+export default function Workspace(){
+  const {bottom}=useSafeAreaInsets();
+  return <Tabs backBehavior="history" screenOptions={{headerShown:false,sceneStyle:{backgroundColor:color.paper},tabBarActiveTintColor:color.ink,tabBarInactiveTintColor:color.secondary,tabBarStyle:[tabStyles.bar,{height:62+bottom}],tabBarItemStyle:tabStyles.item,tabBarLabelStyle:tabStyles.label}}>
+  <Tabs.Screen name="home" options={{title:'Home',tabBarIcon:({focused})=><TabIcon icon={House} focused={focused}/>}}/>
+  <Tabs.Screen name="activity" options={{title:'Activity',tabBarIcon:({focused})=><TabIcon icon={List} focused={focused}/>}}/>
+  <Tabs.Screen name="nemo" options={{title:'Nemo',tabBarIcon:({focused})=><TabIcon icon={MessageCircle} focused={focused} accent/>}}/>
+  <Tabs.Screen name="plan" options={{title:'Plan',tabBarIcon:({focused})=><TabIcon icon={Target} focused={focused}/>}}/>
+  <Tabs.Screen name="profile" options={{title:'Profile',tabBarIcon:({focused})=><TabIcon icon={CircleUserRound} focused={focused}/>}}/>
+</Tabs>;}
+
+function TabIcon({icon:Icon,focused,accent=false}:{icon:typeof House;focused:boolean;accent?:boolean}){
+  return <View style={[tabStyles.icon,focused?tabStyles.selected:accent&&tabStyles.accent]}>
+    <Icon size={19} strokeWidth={2} color={focused?color.white:accent?color.ink:color.secondary}/>
+  </View>;
+}
+
+const tabStyles=StyleSheet.create({
+  bar:{backgroundColor:color.white,borderColor:color.line,borderWidth:1,borderRadius:30,width:'94%',maxWidth:540,alignSelf:'center',marginBottom:8,paddingHorizontal:5,paddingTop:5},
+  item:{borderRadius:24},
+  label:{fontWeight:'700',fontSize:10},
+  icon:{width:43,height:25,alignItems:'center',justifyContent:'center',borderRadius:20},
+  selected:{backgroundColor:color.green},
+  accent:{backgroundColor:color.lime},
+});

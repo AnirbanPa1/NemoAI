@@ -1,0 +1,24 @@
+{
+  "name": "nemo",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "api": "npm run dev -w @nemo/api",
+    "mobile": "npm run start -w @nemo/mobile",
+    "check": "npm run check --workspaces --if-present",
+    "test": "npm run test -w @nemo/api",
+    "migrate": "npm run migrate -w @nemo/api",
+    "lint": "eslint apps packages"
+  },
+  "overrides": {
+    "react-native-svg": "15.16.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "typescript-eslint": "^8.76.0"
+  }
+}

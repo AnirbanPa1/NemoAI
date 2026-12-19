@@ -1,0 +1,45 @@
+appId: app.nemofinance.mobile
+---
+- launchApp:
+    clearState: true
+- tapOn: "Log in"
+- tapOn: "Email address"
+- inputText: ${NEMO_E2E_EMAIL}
+- tapOn: "Password"
+- inputText: ${NEMO_E2E_PASSWORD}
+- hideKeyboard
+- tapOn: "Log in"
+- extendedWaitUntil:
+    visible: "Recorded cash flow"
+    timeout: 20000
+- tapOn: "Activity"
+- tapOn: "Add transaction"
+- tapOn: "Description"
+- inputText: "Maestro grocery"
+- tapOn: "Amount.*"
+- inputText: "25.00"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "Save"
+- tapOn: "Save"
+- assertVisible: "Maestro grocery"
+- tapOn: "Plan"
+- tapOn: "Add goal"
+- tapOn: "Goal name"
+- inputText: "Maestro goal"
+- tapOn: "Target.*"
+- inputText: "250.00"
+- hideKeyboard
+- tapOn: "Save"
+- assertVisible: "Maestro goal"
+- tapOn: "Home"
+- assertVisible: "Recorded cash flow"
+- tapOn: "Nemo"
+- assertVisible: "Check a purchase"
+- tapOn: "Profile"
+- scrollUntilVisible:
+    element:
+      text: "Log out"
+- tapOn: "Log out"
+- assertVisible: "Meet Nemo."

@@ -1,0 +1,5 @@
+# Architecture
+
+Expo Router owns native navigation. The root resolves secure session restoration, then routes to welcome, setup, or the five workspace tabs. TanStack Query owns server cache. Shared Zod contracts validate data crossing the API boundary. Fastify mounts authenticated modules backed by PostgreSQL and Drizzle. The financial service produces one canonical snapshot for the dashboard and model tools. The statement worker processes private PDF data and holds candidates apart from the ledger until confirmation.
+
+The app uses Supabase for authentication, PostgreSQL for durability, and server-side Groq credentials for voice and chat. Native sessions use Secure Store. Email verification and password reset return through a PKCE deep link. The workspace persists financial edits through Fastify, while Zustand shares the selected accounting period across Home and Plan. PDF.js renders statement previews and provides page images for local Tesseract OCR. Uploaded files are private database byte arrays, and a worker claims jobs using row locks.

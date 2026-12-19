@@ -1,0 +1,49 @@
+{
+  "step": 7,
+  "complete": true,
+  "name": "Asha Rao",
+  "age": 29,
+  "employment": "Employed",
+  "occupation": "Designer",
+  "currency": "INR",
+  "income": [
+    {
+      "name": "Salary",
+      "amount": 5400000,
+      "frequency": "monthly"
+    },
+    {
+      "name": "Freelance",
+      "amount": 1200000,
+      "frequency": "quarterly"
+    }
+  ],
+  "expenses": {
+    "Housing": 1400000,
+    "Groceries": 480000,
+    "Transportation": 240000,
+    "Utilities and bills": 310000,
+    "Shopping": 170000,
+    "Entertainment": 130000,
+    "Subscriptions": 79800,
+    "Healthcare": 110000
+  },
+  "savings": 9200000,
+  "debt": 6500000,
+  "commitments": [
+    {
+      "name": "Education loan",
+      "amount": 450000,
+      "includedInExpenses": false
+    }
+  ],
+  "intentions": [
+    "Build savings",
+    "Reduce debt"
+  ],
+  "challenges": [
+    "Difficulty saving money"
+  ],
+  "voiceFields": [],
+  "customCategories": []
+}

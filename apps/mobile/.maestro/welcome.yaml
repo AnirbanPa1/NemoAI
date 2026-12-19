@@ -1,0 +1,14 @@
+appId: app.nemofinance.mobile
+---
+- launchApp:
+    clearState: true
+- assertVisible: "Meet Nemo."
+- tapOn: "Get started"
+- assertVisible: "Create account"
+- assertVisible: "Email address"
+- assertVisible: "Password"
+- tapOn: "Show password"
+- assertVisible: "Hide password"
+- tapOn: "Back to login"
+- tapOn: "Forgot password?"
+- assertVisible: "Send reset link"
