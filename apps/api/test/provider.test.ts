@@ -1,16 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {profile} from '@nemo/contracts';
 import {answerQuestion,voiceSetup} from '../src/ai/assistant.ts';
 import {createGroq} from '../src/ai/groq.ts';
 import {suggestCategories} from '../src/ai/statement-categories.ts';
 import type {Meter} from '../src/ai/types.ts';
 import {extractRows} from '../src/statements.ts';
+import {summarize} from '../src/finance.ts';
 
 process.env.GROQ_API_KEY='synthetic-test-key';
 process.env.GROQ_DATA_CONTROLS_CONFIRMED='true';
 const context={owner:'synthetic-owner'};
 const meter:Meter={reserve:async()=>new Date().toISOString(),record:async()=>{}};
 const ai=createGroq(meter);
+const {recent:_recent,...emptySummary}=summarize(profile.parse({currency:'INR'}),
+  {transactions:[],incomes:[],budgets:[],goals:[],contributions:[]},'2026-12');
+const emptyFacts={...emptySummary,intentions:[],challenges:[]};
 
 const questions=[
   'How much money do I have left this month?',
@@ -32,7 +37,7 @@ test('provider tools receive current scoped facts and preserve follow-up context
     captured.push(request);
     if(request.tools){
       return Response.json({choices:[{message:{tool_calls:[{id:'test-call',type:'function',function:{
-        name:'read_finances',arguments:JSON.stringify({month:'2026-12',purchaseMinor:request.messages.at(-1).content.includes('afford')?50_000:null})
+        name:'read_finances',arguments:JSON.stringify({month:'2026-12',purchaseAmount:request.messages.at(-1).content.includes('afford')?'500.25':null})
       }}]}}]});
     }
     return Response.json({choices:[{message:{content:'Synthetic response based on the test tool.'}}]});
@@ -41,7 +46,7 @@ test('provider tools receive current scoped facts and preserve follow-up context
     const answer=await answerQuestion(ai,context,question,history.slice(-2),'2026-12',async month=>{
       assert.equal(month,'2026-12');
       summaryCalls++;
-      return {actualRemaining:3210100,estimatedRemaining:null,subscriptions:29900,breakdown:[{category:'Housing',amount:1400000}]};
+      return {...emptyFacts,actualIncome:5400000,actualExpenses:2189900,actualRemaining:3210100,subscriptions:29900,breakdown:[{category:'Housing',amount:1400000}]};
     });
     history.push({question,answer});
   }
@@ -49,7 +54,12 @@ test('provider tools receive current scoped facts and preserve follow-up context
   const followUp=captured[2]?.messages as {role:string;content:string}[];
   assert.equal(followUp[1]?.content,questions[0]);
   const purchase=captured[7]?.messages as {role:string;content:string}[];
-  assert.deepEqual(JSON.parse(purchase.at(-1)!.content).purchase,{amount:50000,recordedAfter:3160100,estimatedAfter:null});
+  const facts=JSON.parse(purchase.at(-1)!.content);
+  assert.deepEqual(facts.purchase,{amount:'₹500.25',recordedAfter:'₹31,600.75',estimatedAfter:null});
+  assert.equal(facts.actualIncome,'₹54,000');
+  assert.equal(facts.actualExpenses,'₹21,899');
+  assert.equal(facts.actualRemaining,'₹32,101');
+  assert.deepEqual(facts.breakdown,[{category:'Housing',amount:'₹14,000'}]);
 });
 
 test('stream chunks follow validated financial lookup and combine into the persisted reply',async t=>{
@@ -57,14 +67,14 @@ test('stream chunks follow validated financial lookup and combine into the persi
   const measured=createGroq({...meter,record:async (_model,_day,usage)=>{totals.push(usage.input+usage.output);}});
   t.mock.method(globalThis,'fetch',async (_:string, options:RequestInit)=>{
     const request=JSON.parse(String(options.body));
-    if(!request.stream) return Response.json({choices:[{message:{tool_calls:[{id:'tool',type:'function',function:{name:'read_finances',arguments:'{"month":"2026-12","purchaseMinor":null}'}}]}}]});
+    if(!request.stream) return Response.json({choices:[{message:{tool_calls:[{id:'tool',type:'function',function:{name:'read_finances',arguments:'{"month":"2026-12","purchaseAmount":null}'}}]}}]});
     assert.equal(JSON.parse(request.messages.at(-1).content).actualRemaining,null);
     const events=['There is ', 'no recorded remainder.'].map(content=>'data: '+JSON.stringify({choices:[{delta:{content}}]})+'\n\n');
     return new Response(events.join('')+'data: {"choices":[],"x_groq":{"usage":{"prompt_tokens":10,"completion_tokens":2}}}\n\ndata: [DONE]\n\n');
   });
   const received:string[]=[];
   const output=await answerQuestion(measured,context,'What is left?',[],'2026-12',
-    async()=>({actualRemaining:null,estimatedRemaining:null}),value=>received.push(value));
+    async()=>emptyFacts,value=>received.push(value));
   assert.deepEqual(received,['There is ','no recorded remainder.']);
   assert.equal(output,received.join(''));
   assert.deepEqual(totals,[12]);

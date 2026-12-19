@@ -1,5 +1,5 @@
 import {type ReactNode,useCallback,useRef} from 'react';
-import {ActivityIndicator,Animated,Easing,KeyboardAvoidingView,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions,type TextInputProps} from 'react-native';
+import {ActivityIndicator,Animated,Easing,KeyboardAvoidingView,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions,type StyleProp,type TextInputProps,type ViewStyle} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useReducedMotion} from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
@@ -12,16 +12,16 @@ import concerned from '../assets/nemo-concerned.png';
 export const color={paper:'#F5F7F1',white:'#FFFFFF',ink:'#172B21',green:'#264A37',secondary:'#506357',line:'#DCE5DA',mint:'#E6EFE2',lime:'#DDECA6',warning:'#9B3D2D'};
 export const styles=StyleSheet.create({
   screen:{flex:1,backgroundColor:color.paper},
-  content:{padding:20,paddingTop:14,gap:20,width:'100%',maxWidth:620,alignSelf:'center'},
+  content:{padding:18,paddingTop:12,gap:16,width:'100%',maxWidth:620,alignSelf:'center'},
   row:{flexDirection:'row',alignItems:'center',gap:12},
   spread:{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:12},
   stack:{gap:10},
-  title:{color:color.ink,fontSize:40,fontWeight:'700',letterSpacing:-2.3},
-  heading:{color:color.ink,fontSize:23,fontWeight:'700',letterSpacing:-0.6},
+  title:{color:color.ink,fontSize:34,fontWeight:'700',letterSpacing:-1.8},
+  heading:{color:color.ink,fontSize:20,fontWeight:'700',letterSpacing:-0.4},
   text:{color:color.ink,fontSize:16,lineHeight:23},
   small:{color:color.secondary,fontSize:13,lineHeight:19},
   kicker:{color:color.secondary,fontSize:11,fontWeight:'800',letterSpacing:1.7,textTransform:'uppercase'},
-  surface:{backgroundColor:color.white,borderWidth:1,borderColor:color.line,borderRadius:24,padding:17,gap:11},
+  surface:{backgroundColor:color.white,borderWidth:1,borderColor:color.line,borderRadius:20,padding:14,gap:9},
   amount:{fontVariant:['tabular-nums'],fontWeight:'700'},
   button:{minHeight:48,paddingVertical:11,paddingHorizontal:18,borderRadius:28,alignItems:'center',justifyContent:'center',flexDirection:'row',gap:9},
   input:{borderWidth:1,borderColor:color.line,borderRadius:13,minHeight:49,paddingHorizontal:13,paddingVertical:10,fontSize:16,color:color.ink,backgroundColor:color.white},
@@ -41,14 +41,14 @@ export function Chip({label,selected,onPress}:{label:string;selected?:boolean;on
     <Text style={{color:color.ink,fontWeight:selected?'700':'500'}}>{label}</Text>
   </Pressable>;
 }
-export function Input({label,...props}:TextInputProps&{label:string}){
-  return <View style={{gap:5}}><Text style={[styles.small,{fontWeight:'700'}]}>{label}</Text><TextInput {...props} accessibilityLabel={label} placeholderTextColor={color.secondary} style={[styles.input,props.multiline&&{minHeight:80,textAlignVertical:'top'},props.style]}/></View>;
+export function Input({label,hideLabel=false,...props}:TextInputProps&{label:string;hideLabel?:boolean}){
+  return <View style={{gap:5}}>{!hideLabel&&<Text style={[styles.small,{fontWeight:'700'}]}>{label}</Text>}<TextInput {...props} accessibilityLabel={label} placeholderTextColor={color.secondary} style={[styles.input,props.multiline&&{minHeight:80,textAlignVertical:'top'},props.style]}/></View>;
 }
 export function Issue({message}:{message?:string}){return message?<Text accessibilityRole="alert" style={{color:color.warning,fontSize:14,lineHeight:21}}>{message}</Text>:null;}
 export function Loading(){return <View style={[styles.screen,{justifyContent:'center'}]}><ActivityIndicator color={color.green}/></View>;}
 export function Back({onPress}:{onPress:()=>void}){return <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={onPress} style={{width:48,height:48,justifyContent:'center'}}><ChevronLeft color={color.ink} size={26}/></Pressable>;}
-export function Screen({children,tab=false}:{children:ReactNode;tab?:boolean}){
-  return <SafeAreaView style={styles.screen} edges={tab?['top','left','right']:['top','bottom','left','right']}><KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>{children}</ScrollView></KeyboardAvoidingView></SafeAreaView>;
+export function Screen({children,tab=false,contentStyle}:{children:ReactNode;tab?:boolean;contentStyle?:StyleProp<ViewStyle>}){
+  return <SafeAreaView style={styles.screen} edges={tab?['top','left','right']:['top','bottom','left','right']}><KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content,contentStyle]}>{children}</ScrollView></KeyboardAvoidingView></SafeAreaView>;
 }
 export function Progress({value,label}:{value:number;label:string}){
   const ratio=Math.max(0,Math.min(1,value));

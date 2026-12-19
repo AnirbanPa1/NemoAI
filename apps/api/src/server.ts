@@ -48,8 +48,9 @@ export async function buildServer(db:Db,verify:Verify = verifySupabase, logger =
     request.log.error({errorType:error instanceof Error ? error.name : typeof error},'Request failed');
     return reply.code(500).send({error:'Something went wrong. Please try again.'});
   });
-  app.get('/health', async () => {
+  app.get('/health', async (_request,reply) => {
     await db.execute(sql`select 1`);
+    if(process.env.RENDER_GIT_COMMIT) reply.header('X-Nemo-Revision',process.env.RENDER_GIT_COMMIT);
     return {ok:true};
   });
   await app.register(async api => {

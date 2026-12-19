@@ -1,17 +1,18 @@
 import {useInfiniteQuery} from '@tanstack/react-query';
 import {router,useLocalSearchParams} from 'expo-router';
 import {useEffect,useState} from 'react';
-import {Alert,FlatList,Pressable,Text,View} from 'react-native';
+import {Alert,FlatList,Pressable,StyleSheet,Text,View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import {ArrowDownLeft,ArrowUpRight,ReceiptText} from 'lucide-react-native';
+import {ArrowDownLeft,ArrowLeftRight,ArrowUpRight} from 'lucide-react-native';
 import {categories,frequencies,income,transaction,type RecordOf} from '@nemo/contracts';
 import {call,erase,errorText,formatMoney,localDate,parseAmount,post,put,useAccount,useRefresh} from '../../src/client';
 import {Back,Button,Chip,Copy,Heading,Input,Issue,Loading,Screen,Title,color,styles} from '../../src/ui';
+import {monthName} from '../../src/finance';
 
 const types=['expense','income','transfer','refund'] as const;
 type Type=typeof types[number];
 export default function Activity(){
-  const params=useLocalSearchParams<{action?:Type}>();
+  const params=useLocalSearchParams<{action?:Type;month?:string}>();
   const [tab,setTab]=useState<'transaction'|'income'>('transaction');
   const [edit,setEdit]=useState<{type:Type|'recurring';item?:RecordOf<'transaction'>|RecordOf<'income'>}>();
   const [search,setSearch]=useState('');
@@ -24,6 +25,11 @@ export default function Activity(){
   const currency=account.data?.profile.currency??'INR';
   const refresh=useRefresh();
   useEffect(()=>{if(params.action){setEdit({type:params.action});router.setParams({action:undefined});}},[params.action]);
+  useEffect(()=>{
+    if(!params.month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(params.month)) return;
+    setTab('transaction');setSearch('');setQuery('');setCategory('');setType(undefined);setPeriod(params.month);setFilter(false);
+    router.setParams({month:undefined});
+  },[params.month]);
   useEffect(()=>{const timer=setTimeout(()=>setQuery(search.trim()),260);return ()=>clearTimeout(timer);},[search]);
   const pages=useInfiniteQuery({
     queryKey:['records',tab,query,category,period,type],initialPageParam:0,
@@ -40,18 +46,18 @@ export default function Activity(){
   if(edit) return <Editor key={edit.item?.id??edit.type} {...edit} currency={currency} close={()=>setEdit(undefined)} updated={async()=>{await refresh('records','summary');setEdit(undefined);}}/>;
   const items=pages.data?.pages.flatMap(page=>page.items)??[];
   return <SafeAreaView style={styles.screen} edges={['top','left','right']}>
-    <FlatList data={items} keyExtractor={item=>item.id} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}
+    <FlatList data={items} keyExtractor={item=>item.id} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content,activityStyles.content]}
       refreshing={pages.isRefetching} onRefresh={()=>void pages.refetch()} onEndReached={()=>{if(pages.hasNextPage&&!pages.isFetchingNextPage) void pages.fetchNextPage();}}
-      ItemSeparatorComponent={()=> <View style={{height:8}}/>}
-      ListHeaderComponent={<View style={{gap:17}}>
-        <View style={styles.spread}><Title>Activity</Title><View style={{backgroundColor:color.mint,borderRadius:25,padding:12}}><ReceiptText color={color.green} size={24}/></View></View>
+      ItemSeparatorComponent={()=> <View style={styles.divider}/>}
+      ListHeaderComponent={<View style={activityStyles.header}>
+        <Title>Activity</Title>
         <View style={[styles.row,{flexWrap:'wrap'}]}><Chip label="Transactions" selected={tab==='transaction'} onPress={()=>setTab('transaction')}/><Chip label="Income sources" selected={tab==='income'} onPress={()=>setTab('income')}/></View>
         {tab==='transaction'?<>
-          <View style={styles.surface}>
-            <View style={[styles.row,{flexWrap:'wrap'}]}><Button onPress={()=>setEdit({type:'expense'})}>Add transaction</Button><Button subtle onPress={()=>router.push('/statements')}>Import PDF</Button></View>
-            <Input label="Search transactions" placeholder="Merchant or description" value={search} onChangeText={setSearch}/>
+          <View style={[styles.row,{flexWrap:'wrap',gap:6}]}><Chip selected label="Add transaction" onPress={()=>setEdit({type:'expense'})}/><Chip label="Import PDF" onPress={()=>router.push('/statements')}/></View>
+          <View style={[styles.row,{gap:6}]}><View style={{flex:1}}><Input hideLabel label="Search transactions" placeholder="Search transactions" value={search} onChangeText={setSearch}/></View>
+            <Chip label={filter?'Hide filters':'Filters'} selected={filter} onPress={()=>setFilter(!filter)}/>
           </View>
-          <Chip label={filter?'Hide filters':'Filter activity'} selected={filter} onPress={()=>setFilter(!filter)}/>
+          {!filter&&/^\d{4}-(0[1-9]|1[0-2])$/.test(period)&&<View style={{alignSelf:'flex-start'}}><Chip label={monthName(period)+' ×'} selected onPress={()=>setPeriod('')}/></View>}
           {filter&&<><Input label="Filter month (YYYY-MM)" value={period} onChangeText={setPeriod}/><View style={{...styles.row,flexWrap:'wrap'}}>{types.map(item=><Chip key={item} label={item} selected={type===item} onPress={()=>setType(type===item?undefined:item)}/>)}</View><View style={{...styles.row,flexWrap:'wrap'}}>{[...new Set([...categories,...Object.keys(account.data?.profile.expenses??{})])].map(item=><Chip key={item} label={item} selected={category===item} onPress={()=>setCategory(category===item?'':item)}/>)}</View></>}
         </>:<>
           <Copy small>Recurring amounts help Nemo estimate typical monthly income. Add payments you’ve received under Transactions.</Copy>
@@ -65,13 +71,21 @@ export default function Activity(){
       ListFooterComponent={pages.hasNextPage?<Button subtle busy={pages.isFetchingNextPage} onPress={()=>void pages.fetchNextPage()}>Load more</Button>:undefined}
       renderItem={({item})=>{
         const outgoing='type' in item&&item.type==='expense';
-        return <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${'description' in item?item.description:item.name}`} onPress={()=>setEdit({type:'type' in item?item.type:'recurring',item})} style={({pressed})=>[styles.surface,styles.spread,{borderRadius:19,padding:12,minHeight:62},pressed&&{backgroundColor:color.mint}]}>
-          <View style={[styles.row,{flex:1}]}><View style={{width:38,height:38,justifyContent:'center',alignItems:'center',borderRadius:11,backgroundColor:color.mint}}>{outgoing?<ArrowUpRight size={18} color={color.green}/>:<ArrowDownLeft size={18} color={color.green}/>}</View><View style={{flex:1}}><Copy>{'description' in item?item.description:item.name}</Copy><Copy small>{'date' in item?`${item.type} · ${item.category} · ${item.date}${item.source==='statement'?' · Statement':''}`:item.frequency}</Copy></View></View>
+        const Icon=outgoing?ArrowUpRight:'type' in item&&item.type==='transfer'?ArrowLeftRight:ArrowDownLeft;
+        return <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${'description' in item?item.description:item.name}`} onPress={()=>setEdit({type:'type' in item?item.type:'recurring',item})} style={({pressed})=>[styles.spread,activityStyles.record,pressed&&{backgroundColor:color.mint}]}>
+          <View style={[styles.row,{flex:1}]}><View style={activityStyles.icon}><Icon size={16} color={color.green}/></View><View style={{flex:1}}><Text style={activityStyles.recordTitle} numberOfLines={1}>{'description' in item?item.description:item.name}</Text><Copy small>{'date' in item?`${item.type} · ${item.category} · ${item.date}${item.source==='statement'?' · Statement':''}`:item.frequency}</Copy></View></View>
           <Text style={[styles.text,styles.amount]}>{outgoing?'−':''}{formatMoney(item.amount,currency)}</Text>
         </Pressable>;
       }}/>
   </SafeAreaView>;
 }
+const activityStyles=StyleSheet.create({
+  content:{gap:0},
+  header:{gap:8,paddingBottom:8},
+  record:{paddingVertical:6,minHeight:52},
+  recordTitle:{fontSize:15,color:color.ink,fontWeight:'600'},
+  icon:{width:30,height:30,justifyContent:'center',alignItems:'center',borderRadius:10,backgroundColor:color.mint},
+});
 function Editor({type:initial,item,currency,close,updated}:{type:Type|'recurring';item?:RecordOf<'transaction'>|RecordOf<'income'>;currency:string;close:()=>void;updated:()=>Promise<void>}){
   const [type,setType]=useState(initial);
   const [name,setName]=useState(item?('name' in item?item.name:item.description):'');

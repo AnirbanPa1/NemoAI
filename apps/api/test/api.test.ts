@@ -145,10 +145,10 @@ test('authenticated financial workflows and PostgreSQL statement lifecycle',asyn
       const request=JSON.parse(String(options.body));
       requests.push(request);
       if(request.tools) return Response.json({choices:[{message:{tool_calls:[{id:'synthetic-call',type:'function',function:{
-        name:'read_finances',arguments:'{"month":"2026-12","purchaseMinor":null}'
+        name:'read_finances',arguments:'{"month":"2026-12","purchaseAmount":null}'
       }}]}}]});
       const context=JSON.parse(request.messages.at(-1).content);
-      assert.equal(context.actualRemaining,3_210_100);
+      assert.equal(context.actualRemaining,'₹32,101');
       assert.equal('recent' in context,false);
       assert.equal(JSON.stringify(context).includes('Asha Rao'),false);
       const content='Recorded income minus net expenses is ₹32,101.';
