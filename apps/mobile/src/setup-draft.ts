@@ -18,7 +18,7 @@ export function storeSetupDraft(owner:string,draft:Profile){
   else{
     const destination=file(owner);
     const temp=pending(owner);
-    temp.write(contents);
+    temp.writeSync(contents);
     if(destination.exists) destination.delete();
     temp.rename(destination.name);
   }
@@ -46,7 +46,7 @@ export function storeStatementDraft(owner:string,id:string,rows:StatementRow[]){
   else{
     const directory=reviewDirectory(owner);
     if(!directory.exists)directory.create();
-    new File(directory,id+'.json').write(serialized);
+    new File(directory,id+'.json').writeSync(serialized);
   }
 }
 export function clearStatementDraft(owner:string,id:string){
