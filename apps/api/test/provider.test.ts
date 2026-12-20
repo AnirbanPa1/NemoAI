@@ -94,7 +94,7 @@ test('voice extraction omits unknown facts and validates the shared setup contra
     assert.equal(request.response_format.json_schema.strict,true);
     assert.equal(request.messages[1].content.includes('demo@example.com'),false);
     return Response.json({choices:[{message:{content:JSON.stringify({
-      name:'null',age:null,employment:'Student',occupation:null,currency:null,income:[],expenses:[{category:'Groceries',amount:'3000.25'}],savings:null,debt:null,
+      name:'null',age:null,employment:'Student',occupation:null,currency:null,income:[],expenses:[{category:'grocery shopping',amount:'3000.25'}],savings:null,debt:null,
       commitments:[],intentions:[],challenges:[],questions:['How often are you paid?'],
     })}}]});
   });
