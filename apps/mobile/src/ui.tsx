@@ -5,6 +5,7 @@ import {useReducedMotion} from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import {useFocusEffect} from 'expo-router';
 import {ArrowUpRight,ChevronLeft} from 'lucide-react-native';
+import {useTabBarClearance} from './tab-bar';
 import wave from '../assets/nemo-wave.png';
 import listening from '../assets/nemo-listening.png';
 import concerned from '../assets/nemo-concerned.png';
@@ -48,7 +49,8 @@ export function Issue({message}:{message?:string}){return message?<Text accessib
 export function Loading(){return <View style={[styles.screen,{justifyContent:'center'}]}><ActivityIndicator color={color.green}/></View>;}
 export function Back({onPress}:{onPress:()=>void}){return <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={onPress} style={{width:48,height:48,justifyContent:'center'}}><ChevronLeft color={color.ink} size={26}/></Pressable>;}
 export function Screen({children,tab=false,contentStyle}:{children:ReactNode;tab?:boolean;contentStyle?:StyleProp<ViewStyle>}){
-  return <SafeAreaView style={styles.screen} edges={tab?['top','left','right']:['top','bottom','left','right']}><KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content,contentStyle]}>{children}</ScrollView></KeyboardAvoidingView></SafeAreaView>;
+  const tabClearance=useTabBarClearance();
+  return <SafeAreaView style={styles.screen} edges={tab?['top','left','right']:['top','bottom','left','right']}><KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS==='ios'?'padding':undefined}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content,contentStyle,tab&&{paddingBottom:tabClearance+14}]}>{children}</ScrollView></KeyboardAvoidingView></SafeAreaView>;
 }
 export function Progress({value,label}:{value:number;label:string}){
   const ratio=Math.max(0,Math.min(1,value));

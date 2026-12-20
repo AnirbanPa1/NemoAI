@@ -5,7 +5,7 @@ import type {PurchaseImpact} from '../../api/src/finance';
 import {call,errorText,formatMoney,localMonth,parseAmount,post} from './client';
 import {Button,Chip,Copy,Heading,Input,Issue,styles} from './ui';
 
-export function Purchase({close}:{close:()=>void}){
+export function Purchase({close,showHeading=true}:{close:()=>void;showHeading?:boolean}){
   const [amount,setAmount]=useState('');
   const [category,setCategory]=useState('');
   const [savings,setSavings]=useState('');
@@ -22,7 +22,7 @@ export function Purchase({close}:{close:()=>void}){
   };
   const money=(value:number|null)=>formatMoney(value,result?.currency??'INR');
   return <View style={styles.surface}>
-    <Heading>Check a purchase</Heading>
+    {showHeading&&<Heading>Check a purchase</Heading>}
     <Input label="Purchase amount" keyboardType="decimal-pad" value={amount} onChangeText={value=>{setAmount(value);setResult(undefined);}}/>
     <Input label="Planned savings to set aside (optional)" keyboardType="decimal-pad" value={savings} onChangeText={value=>{setSavings(value);setResult(undefined);}}/>
     <Copy small>Choose a category to include its spending limit.</Copy>

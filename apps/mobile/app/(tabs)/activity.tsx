@@ -8,10 +8,12 @@ import {categories,frequencies,income,transaction,type RecordOf} from '@nemo/con
 import {call,erase,errorText,formatMoney,localDate,parseAmount,post,put,useAccount,useRefresh} from '../../src/client';
 import {Back,Button,Chip,Copy,Heading,Input,Issue,Loading,Screen,Title,color,styles} from '../../src/ui';
 import {monthName} from '../../src/finance';
+import {useTabBarClearance} from '../../src/tab-bar';
 
 const types=['expense','income','transfer','refund'] as const;
 type Type=typeof types[number];
 export default function Activity(){
+  const tabClearance=useTabBarClearance();
   const params=useLocalSearchParams<{action?:Type;month?:string}>();
   const [tab,setTab]=useState<'transaction'|'income'>('transaction');
   const [edit,setEdit]=useState<{type:Type|'recurring';item?:RecordOf<'transaction'>|RecordOf<'income'>}>();
@@ -46,7 +48,7 @@ export default function Activity(){
   if(edit) return <Editor key={edit.item?.id??edit.type} {...edit} currency={currency} close={()=>setEdit(undefined)} updated={async()=>{await refresh('records','summary');setEdit(undefined);}}/>;
   const items=pages.data?.pages.flatMap(page=>page.items)??[];
   return <SafeAreaView style={styles.screen} edges={['top','left','right']}>
-    <FlatList data={items} keyExtractor={item=>item.id} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content,activityStyles.content]}
+    <FlatList data={items} keyExtractor={item=>item.id} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content,activityStyles.content,{paddingBottom:tabClearance+14}]}
       refreshing={pages.isRefetching} onRefresh={()=>void pages.refetch()} onEndReached={()=>{if(pages.hasNextPage&&!pages.isFetchingNextPage) void pages.fetchNextPage();}}
       ItemSeparatorComponent={()=> <View style={styles.divider}/>}
       ListHeaderComponent={<View style={activityStyles.header}>
