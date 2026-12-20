@@ -1,14 +1,9 @@
-import {type ReactNode,useCallback,useRef} from 'react';
-import {ActivityIndicator,Animated,Easing,KeyboardAvoidingView,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions,type StyleProp,type TextInputProps,type ViewStyle} from 'react-native';
+import {type ReactNode} from 'react';
+import {ActivityIndicator,KeyboardAvoidingView,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View,type StyleProp,type TextInputProps,type ViewStyle} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import {useReducedMotion} from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
-import {useFocusEffect} from 'expo-router';
 import {ArrowUpRight,ChevronLeft} from 'lucide-react-native';
 import {useTabBarClearance} from './tab-bar';
-import wave from '../assets/nemo-wave.png';
-import listening from '../assets/nemo-listening.png';
-import concerned from '../assets/nemo-concerned.png';
 
 export const color={paper:'#F5F7F1',white:'#FFFFFF',ink:'#172B21',green:'#264A37',secondary:'#506357',line:'#DCE5DA',mint:'#E6EFE2',lime:'#DDECA6',warning:'#9B3D2D'};
 export const styles=StyleSheet.create({
@@ -56,26 +51,4 @@ export function Progress({value,label}:{value:number;label:string}){
   const ratio=Math.max(0,Math.min(1,value));
   return <View accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={{min:0,max:100,now:Math.round(ratio*100)}} style={{height:8,backgroundColor:color.mint,borderRadius:6,overflow:'hidden'}}><View style={{width:`${ratio*100}%`,height:8,backgroundColor:value>1?color.warning:color.green,borderRadius:6}}/></View>;
 }
-export function Nemo({size=128,state='idle'}:{size?:number;state?:'idle'|'listening'|'thinking'|'happy'|'concerned'}){
-  const reduced=useReducedMotion();
-  const motion=useRef(new Animated.Value(0)).current;
-  const {width}=useWindowDimensions();
-  const scale=Math.min(size,width*0.65);
-  useFocusEffect(useCallback(()=>{
-    if(reduced) return;
-    const duration=state==='listening'?500:state==='happy'?850:1600;
-    const animation=Animated.loop(Animated.sequence([
-      Animated.timing(motion,{toValue:1,duration,useNativeDriver:true,easing:Easing.inOut(Easing.sin),isInteraction:false}),
-      Animated.timing(motion,{toValue:0,duration,useNativeDriver:true,easing:Easing.inOut(Easing.sin),isInteraction:false}),
-    ]));
-    animation.start();
-    return ()=>{animation.stop();motion.setValue(0);};
-  },[reduced,motion,state]));
-  const sprite=state==='concerned'?concerned:state==='listening'||state==='thinking'?listening:wave;
-  return <View accessible accessibilityLabel={`Nemo, ${state}`} style={{width:scale,height:scale,alignItems:'center',justifyContent:'center'}}>
-    <Animated.View style={{position:'absolute',bottom:scale*0.12,width:scale*0.58,height:scale*0.065,borderRadius:40,backgroundColor:'#2B70531F',transform:[{scaleX:motion.interpolate({inputRange:[0,1],outputRange:[1,0.82]})}]}}/>
-    <Animated.Image accessible={false} source={sprite} resizeMode="contain" style={{width:scale*1.25,height:scale*1.25,
-      transform:[{translateY:motion.interpolate({inputRange:[0,1],outputRange:[0,-scale*(state==='happy'?0.08:0.045)]})},{rotate:motion.interpolate({inputRange:[0,1],outputRange:state==='thinking'?['-5deg','1deg']:['0deg','-3deg']})}]}}/>
-    {state==='listening'&&<View style={{position:'absolute',right:scale*0.1,bottom:scale*0.12,flexDirection:'row',gap:3}}>{[0.75,1,0.6].map(height=><Animated.View key={height} style={{width:3,height:scale*0.14,borderRadius:2,backgroundColor:color.green,transform:[{scaleY:motion.interpolate({inputRange:[0,1],outputRange:[0.34,height]})}]}}/>)}</View>}
-  </View>;
-}
+export {Nemo} from './nemo';

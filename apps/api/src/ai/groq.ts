@@ -69,6 +69,12 @@ export function createGroq(meter: Meter): AIService {
 
       const status = response?.status;
       const wait = retryAfter(response?.headers.get('retry-after') ?? null);
+      if(status===400&&response&&typeof body==='object'&&'tools' in body){
+        const issue=z.object({error:z.object({code:z.string().optional()})}).safeParse(await response.json().catch(()=>null));
+        if(issue.success&&issue.data.error.code==='tool_use_failed'){
+          throw new ServiceError(422,'Groq could not select the financial lookup.');
+        }
+      }
       await response?.body?.cancel().catch(()=>{});
       const retryable = status === undefined || [408,429,500,502,503,504].includes(status);
       if (retryable && attempt < 2 && (wait ?? 0) <= 3) {
@@ -126,7 +132,7 @@ export function createGroq(meter: Meter): AIService {
       });
       const call = selected.tool_calls?.[0];
       if (selected.tool_calls?.length !== 1 || !call || call.function.name !== tool.name) {
-        throw new ServiceError(502,'Nemo could not select the financial lookup.');
+        throw new ServiceError(422,'Groq could not select the financial lookup.');
       }
       return {id:call.id,name:call.function.name,arguments:call.function.arguments};
     },

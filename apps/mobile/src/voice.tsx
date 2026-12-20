@@ -4,15 +4,16 @@ import {useEffect,useRef,useState} from 'react';
 import {AppState,Platform,View} from 'react-native';
 import type {Profile} from '@nemo/contracts';
 import {call,errorText} from './client';
-import {Button,Chip,Copy,Heading,Issue,Nemo,styles} from './ui';
+import {Button,Copy,Heading,Issue,Nemo,styles} from './ui';
+import {VoiceReview} from './voice-review';
 
 export type VoiceDraft={transcript:string;draft:Partial<Profile>;questions:string[]};
-export function Voice({enabled,enable,apply}:{enabled:boolean;enable:()=>Promise<void>;apply:(draft:Partial<Profile>)=>void}){
+export function Voice({enabled,enable,apply,existing}:{enabled:boolean;enable:()=>Promise<void>;apply:(draft:Partial<Profile>)=>void;existing:Profile}){
   const recorder=useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recording=useAudioRecorderState(recorder,200);
   const [busy,setBusy]=useState(false);
   const [result,setResult]=useState<VoiceDraft>();
-  const [fields,setFields]=useState<(keyof Profile)[]>([]);
+  const [showTranscript,setShowTranscript]=useState(false);
   const [error,setError]=useState('');
   const request=useRef<AbortController>(null);
   const [transcribing,setTranscribing]=useState(false);
@@ -52,13 +53,13 @@ export function Voice({enabled,enable,apply}:{enabled:boolean;enable:()=>Promise
       if(!upload) return;
       const data=new FormData();
       if(Platform.OS==='web') data.append('audio',await (await fetch(uri)).blob(),'setup.webm');
-      else data.append('audio',new File(uri));
+      else data.append('audio',{uri,type:'audio/mp4',name:'setup.m4a'} as unknown as Blob);
       const controller=new AbortController();
       request.current=controller;
       setTranscribing(true);
       try{
         const next=await call<VoiceDraft>('/voice',{method:'POST',body:data,signal:controller.signal});
-        if(!controller.signal.aborted){setResult(next);setFields(Object.keys(next.draft) as (keyof Profile)[]);}
+        if(!controller.signal.aborted){setResult(next);setShowTranscript(false);}
       }catch(error){if(!controller.signal.aborted) throw error;}
       finally{request.current=null;setTranscribing(false);}
     }finally{
@@ -67,7 +68,7 @@ export function Voice({enabled,enable,apply}:{enabled:boolean;enable:()=>Promise
     }
   });
   return <View style={styles.surface}>
-    <Nemo size={75} state={recording.isRecording?'listening':busy?'thinking':result?'happy':'idle'}/>
+    <Nemo size={75} state={error?'recovery':recording.isRecording?'listening':transcribing?'thinking':result?'encouraging':'listening'}/>
     <Heading>Set up with your voice</Heading>
     {!enabled?<><Copy small>Voice setup sends your recording to Groq for transcription and extracts draft answers. You choose what to save.</Copy><Button onPress={()=>void run(enable)} busy={busy}>Enable AI and voice</Button></>:<>
       <Copy small>Include the currency and pay frequency for amounts. Keep account numbers, addresses and passwords out of your recording.</Copy>
@@ -77,14 +78,10 @@ export function Voice({enabled,enable,apply}:{enabled:boolean;enable:()=>Promise
         {!result&&!busy&&recording.durationMillis>=119000&&<Button subtle onPress={()=>void finish(true)}>Transcribe finished recording</Button>}
       </>}
       {result&&<>
-        <Heading>Transcript</Heading><Copy>{result.transcript}</Copy>
+        <Button subtle onPress={()=>setShowTranscript(!showTranscript)}>{showTranscript?'Hide transcript':'Review original transcript'}</Button>
+        {showTranscript&&<Copy>{result.transcript}</Copy>}
         {result.questions.map(question=><Copy small key={question}>{question}</Copy>)}
-        {Object.entries(result.draft).map(([key,value])=><View key={key} style={styles.stack}>
-          <Chip label={key.replace(/^./,letter=>letter.toUpperCase())} selected={fields.includes(key as keyof Profile)} onPress={()=>setFields(list=>list.includes(key as keyof Profile)?list.filter(item=>item!==key):[...list,key as keyof Profile])}/>
-          <Copy small>{Array.isArray(value) ? value.map(item=>typeof item==='string'?item:JSON.stringify(item)).join(' · ') : typeof value==='object'?JSON.stringify(value):String(value)}{['savings','debt','expenses','income','commitments'].includes(key)?' (amounts in minor units)':''}</Copy>
-        </View>)}
-        <Copy small>Selected fields replace that section of your draft. You can edit them before completing setup.</Copy>
-        <Button disabled={!fields.length} onPress={()=>{apply(Object.fromEntries(fields.map(key=>[key,result.draft[key]])));setResult(undefined);}}>Use selected answers</Button>
+        <VoiceReview draft={result.draft} existing={existing} apply={values=>{apply(values);setResult(undefined);}}/>
       </>}
     </>}
     <Issue message={error}/>

@@ -8,7 +8,7 @@ export default function Welcome(){
     <View style={welcomeStyles.hero}>
       <Text style={welcomeStyles.brand}>nemo</Text>
       <Text accessibilityRole="header" style={welcomeStyles.heading}>Meet your money companion.</Text>
-      <View style={welcomeStyles.art}><View style={welcomeStyles.halo}/><Nemo size={210} state="happy"/></View>
+      <View style={welcomeStyles.art}><View style={welcomeStyles.halo}/><Nemo size={210} state="welcoming"/></View>
       <Text style={welcomeStyles.description}>Track spending, make a plan, and ask Nemo about your money.</Text>
     </View>
     <View style={styles.stack}><Button arrow onPress={()=>router.push({pathname:'/auth',params:{mode:'signup'}})}>Get started</Button><Button subtle onPress={()=>router.push('/auth')}>Log in</Button></View>

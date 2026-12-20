@@ -1,14 +1,28 @@
 import {Tabs} from 'expo-router';
+import {useEffect} from 'react';
 import {CircleUserRound,House,List,MessageCircle,Target} from 'lucide-react-native';
 import {StyleSheet,View,useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {tabBarGap} from '../../src/tab-bar';
 import {color} from '../../src/ui';
+import {useAccount,useSession} from '../../src/client';
+import {useSummary} from '../../src/finance';
+import {setReminders} from '../../src/reminders';
+import {usePushDevice} from '../../src/push-device';
 
 export const unstable_settings={initialRouteName:'home'};
 export default function Workspace(){
   const {bottom,left,right}=useSafeAreaInsets();
   const {width}=useWindowDimensions();
+  const owner=useSession().session?.user.id;
+  const prefs=useAccount().data?.preferences;
+  const summary=useSummary();
+  const goal=summary.data?.goals.find(item=>item.remaining>0)?.id;
+  const loaded=!!summary.data;
+  usePushDevice(owner,!!prefs?.spending);
+  useEffect(()=>{
+    if(prefs&&owner&&loaded) void setReminders(prefs,false,owner,goal).catch(()=>{});
+  },[prefs,owner,goal,loaded]);
   const margin=Math.max(width*0.03,(width-540)/2,left,right);
   return <Tabs backBehavior="history" screenOptions={{
     headerShown:false,sceneStyle:{backgroundColor:color.paper},

@@ -14,12 +14,21 @@ export const statementLines=[
   ['2026-12-07 Local cinema -800.00','2026-12-08 Corner pharmacy -1100.00','2026-12-09 Online retail -1700.00',
    '2026-12-10 Online retail refund +500.00','2026-12-11 Savings transfer -4000.00'],
 ];
-export function pdf(pages:string[][]){
+export const balanceStatementLines=[
+  'Date  Description  Debit  Credit  Balance',
+  '02/12/2026  Salary  -  1,23,456.00  3,23,456.00',
+  '03-12-2026  Supermarket  1,234.56  -  322,221.44',
+  '4 December 2026  Both columns  10.00  20.00  322,231.44',
+];
+export function pdf(pages:string[][],columns=false){
   const objects=['<< /Type /Catalog /Pages 2 0 R >>',
     `<< /Type /Pages /Kids [${pages.map((_,i)=>`${4+i*2} 0 R`).join(' ')}] /Count ${pages.length} >>`,
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
   for(const lines of pages){
-    const stream='BT /F1 12 Tf 40 760 Td 20 TL\n'+lines.map(line=>`(${line.replace(/[()\\]/g,'\\$&')}) Tj T*`).join('\n')+'\nET';
+    const escape=(value:string)=>value.replace(/[()\\]/g,'\\$&');
+    const stream=columns?'BT /F1 11 Tf\n'+lines.flatMap((line,row)=>line.split(/ {2,}/)
+      .map((cell,column)=>`1 0 0 1 ${[36,164,295,385,475][column]} ${760-row*20} Tm (${escape(cell)}) Tj`)).join('\n')+'\nET':
+      'BT /F1 12 Tf 40 760 Td 20 TL\n'+lines.map(line=>`(${escape(line)}) Tj T*`).join('\n')+'\nET';
     const contents=objects.length+2;
     objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contents} 0 R >>`,`<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}\nendstream`);
   }

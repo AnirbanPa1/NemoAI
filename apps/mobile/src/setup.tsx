@@ -1,10 +1,12 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
+import {useQuery} from '@tanstack/react-query';
 import {router} from 'expo-router';
 import {Text,View} from 'react-native';
 import {categories,challenges,frequencies,intentions,profile,type Preferences,type Profile} from '@nemo/contracts';
-import {auth,call,errorText,formatMoney,parseAmount,put,useAccount,useRefresh} from './client';
+import {auth,call,errorText,formatMoney,parseAmount,put,useAccount,useRefresh,useSession} from './client';
 import {Back,Button,Chip,Copy,Heading,Input,Issue,Loading,Nemo,Progress,Screen,Title,styles} from './ui';
 import {Voice} from './voice';
+import {clearSetupDraft,readSetupDraft,storeSetupDraft} from './setup-draft';
 
 const steps=['Choose your setup','About you','Income sources','Monthly expenses','Savings and commitments','Goals and challenges','Bank statement','Review your setup'];
 const employment=['Employed','Self-employed','Student','Unemployed','Retired','Other'] as const;
@@ -13,6 +15,7 @@ const toggle=(list:string[],item:string)=>list.includes(item)?list.filter(value=
 
 export function Setup({editing=false}:{editing?:boolean}){
   const state=useAccount();
+  const owner=useSession().session?.user.id;
   const refresh=useRefresh();
   const [draft,setDraft]=useState<Profile>();
   const [page,setPage]=useState(0);
@@ -23,18 +26,40 @@ export function Setup({editing=false}:{editing?:boolean}){
   const [custom,setCustom]=useState('');
   const [customChallenge,setCustomChallenge]=useState('');
   const [customCategory,setCustomCategory]=useState('');
+  const [localError,setLocalError]=useState('');
+  const ownerLoaded=useRef<string>(undefined);
+  const imports=useQuery({queryKey:['statements'],enabled:!!owner&&page===7&&!editing,queryFn:()=>call<{id:string;name:string;status:string;imported?:number}[]>('/statements')});
   useEffect(()=>{
-    if(state.data&&!draft){setDraft(state.data.profile);setPage(editing?7:state.data.profile.step);}
-  },[state.data,draft,editing]);
+    if(!state.data||!owner||ownerLoaded.current===owner) return;
+    ownerLoaded.current=owner;
+    let local:Profile|undefined;
+    if(!editing&&!state.data.profile.complete){
+      try{local=readSetupDraft(owner);}catch{setLocalError('The draft on this device could not be opened.');}
+    }
+    const next=local&&Number.isInteger(local.step)&&local.step>=0&&local.step<steps.length?local:state.data.profile;
+    setDraft(next);setPage(editing?7:next.step);
+  },[state.data,owner,editing]);
   if(state.error) return <Screen><Issue message={errorText(state.error)}/><Button onPress={()=>void state.refetch()}>Try again</Button><Button subtle onPress={()=>void auth.auth.signOut({scope:'local'})}>Log out</Button></Screen>;
   if(!draft||!state.data) return <Loading/>;
-  const update=(patch:Partial<Profile>)=>setDraft(previous=>previous?{...previous,...patch}:previous);
-  const save=async(next:number,done=false,source=draft)=>{
+  const keep=(value:Profile)=>{
+    setDraft(value);
+    if(editing||!owner) return;
+    try{storeSetupDraft(owner,value);setLocalError('');}catch{setLocalError('This device could not save your draft. Keep Nemo open until you finish setup.');}
+  };
+  const update=(patch:Partial<Profile>)=>keep({...draft,...patch});
+  const move=(next:number)=>{keep({...draft,step:next});setPage(next);};
+  const save=async(next:number,done=false)=>{
+    if(busy) return;
+    if(!editing&&!done){
+      move(next);setError('');
+      return;
+    }
     setBusy(true);setError('');
     try{
-      const nextProfile=profile.safeParse({...source,step:next,complete:editing||done});
+      const nextProfile=profile.safeParse({...draft,step:next,complete:editing||done});
       if(!nextProfile.success) throw new Error(nextProfile.error.issues[0]?.message);
       await call('/profile',put(nextProfile.data));
+      if(owner&&!editing){try{clearSetupDraft(owner);}catch{/* The completed server profile takes precedence. */}}
       setDraft(nextProfile.data);setPage(next);
       await refresh('account','summary');
       if(editing&&done) router.back();
@@ -44,8 +69,20 @@ export function Setup({editing=false}:{editing?:boolean}){
     return <MoneyField key={label} label={label} value={value} apply={apply}/>;
   };
   const money=(value:number|undefined)=>formatMoney(value,draft.currency);
+  const openStatements=async()=>{
+    if(busy) return;
+    setError('');setBusy(true);
+    try{
+      if(!editing&&draft.currency!==state.data?.profile.currency){
+        await call('/profile/currency',{...put({currency:draft.currency}),method:'PATCH'});
+        await refresh('account');
+      }
+      router.push('/statements');
+    }catch(problem){setError(errorText(problem));}
+    finally{setBusy(false);}
+  };
   return <Screen>
-    <View style={styles.spread}>{(page>0||editing)?<Back onPress={()=>editing&&page===7?router.back():void save(Math.max(0,page-1))}/>:<Nemo size={58}/>}<Text style={styles.kicker}>{editing?'Financial profile':`Setup · ${page+1} of ${steps.length}`}</Text></View>
+    <View style={styles.spread}>{(page>0||editing)&&<Back onPress={()=>editing&&page===7?router.back():move(Math.max(0,page-1))}/>}<Text style={styles.kicker}>{editing?'Financial profile':`Setup · ${page+1} of ${steps.length}`}</Text>{!editing&&<Nemo size={54} state={page===0?'welcoming':page>=5?'encouraging':'happy'}/>}</View>
     <Progress value={(page+1)/steps.length} label="Financial setup progress"/>
     <Title>{steps[page]}</Title>
     {page===0&&<>
@@ -54,8 +91,8 @@ export function Setup({editing=false}:{editing?:boolean}){
       <Button subtle onPress={()=>setVoice(!voice)}>{voice?'Hide voice setup':'Set up with my voice'}</Button>
     </>}
     {!editing&&page>0&&page<7&&<Button subtle onPress={()=>setVoice(!voice)}>{voice?'Hide voice setup':'Add answers by voice'}</Button>}
-    {!editing&&voice&&page<7&&<Voice enabled={state.data.preferences.ai} enable={async()=>{await call<Preferences>('/preferences',put({...state.data!.preferences,ai:true}));await refresh('account');}}
-      apply={fields=>{setVoice(false);void save(Math.max(page,1),false,{...draft,...fields,voiceFields:[...new Set([...draft.voiceFields,...Object.keys(fields)])]});}}/>}
+    {!editing&&voice&&page<7&&<Voice existing={draft} enabled={state.data.preferences.ai} enable={async()=>{await call<Preferences>('/preferences',put({...state.data!.preferences,ai:true}));await refresh('account');}}
+      apply={fields=>{const next=Math.max(page,1);keep({...draft,...fields,step:next,voiceFields:[...new Set([...draft.voiceFields,...Object.keys(fields)])]});setVoice(false);setPage(next);}}/>}
     {page===1&&<>
       <Input label="Name" value={draft.name??''} onChangeText={value=>update({name:value||undefined})}/>
       <Input label="Age" keyboardType="number-pad" value={draft.age?.toString()??''} onChangeText={value=>update({age:value?Number(value.replace(/\D/g,'')):undefined})}/>
@@ -98,20 +135,25 @@ export function Setup({editing=false}:{editing?:boolean}){
       <Heading>What’s difficult right now?</Heading><View style={wrap}>{[...new Set([...challenges,...draft.challenges])].map(item=><Chip key={item} label={item} selected={draft.challenges.includes(item)} onPress={()=>update({challenges:toggle(draft.challenges,item)})}/>)}</View>
       <Input label="Custom challenge" value={customChallenge} onChangeText={setCustomChallenge}/><Button subtle disabled={!customChallenge.trim()} onPress={()=>{update({challenges:[...new Set([...draft.challenges,customChallenge.trim()])]});setCustomChallenge('');}}>Add challenge</Button>
     </>}
-    {page===6&&<><Copy>A statement adds actual transactions. Your monthly estimates stay separate. You can review every extracted row before importing.</Copy><Button subtle onPress={()=>router.push('/statements')}>Open statement import</Button></>}
+    {page===6&&<><Copy>A statement adds actual transactions. Your monthly estimates stay separate. You can review every extracted row before importing.</Copy><Button subtle busy={busy} onPress={()=>void openStatements()}>Open statement import</Button></>}
     {page===7&&<>
+      {!!imports.data?.some(item=>item.status==='confirmed')&&<View style={styles.surface}><Heading>Imported statements</Heading>
+        {imports.data.filter(item=>item.status==='confirmed').map(item=><Copy key={item.id}>{item.name} · {item.imported??0} transactions added to Activity</Copy>)}
+        <Copy small>Imported transactions are recorded activity. Monthly estimates below come from your setup answers.</Copy>
+      </View>}
       {[
         {page:1,title:'Personal information',body:[draft.name,draft.age,draft.employment,draft.occupation,draft.currency].filter(Boolean).join(' · '),keys:['name','age','employment','occupation','currency']},
         {page:2,title:'Income sources',body:draft.income.map(item=>`${item.name} · ${money(item.amount)} / ${item.frequency}`).join('\n'),keys:['income']},
         {page:3,title:'Monthly expense estimates',body:Object.entries(draft.expenses).map(([name,value])=>`${name} · ${money(value)}`).join('\n'),keys:['expenses']},
         {page:4,title:'Savings and commitments',body:`Savings ${money(draft.savings)}\nDebt ${money(draft.debt)}${draft.commitments.map(item=>`\n${item.name} · ${money(item.amount)} per month`).join('')}`,keys:['savings','debt','commitments']},
         {page:5,title:'Goals and challenges',body:[...draft.intentions,...draft.challenges].join('\n'),keys:['intentions','challenges']},
-      ].map(item=><View key={item.title} style={styles.surface}><Heading>{item.title}</Heading><Copy>{item.body||'Not provided'}</Copy>{item.keys.some(key=>draft.voiceFields.includes(key))&&<Copy small>Includes information added by voice.</Copy>}<Button subtle onPress={()=>{setReviewing(true);setPage(item.page);}}>Edit</Button></View>)}
-      <Button subtle onPress={()=>router.push('/statements')}>Review statement imports</Button>
+      ].map(item=><View key={item.title} style={styles.surface}><Heading>{item.title}</Heading><Copy>{item.body||'Not provided'}</Copy>{item.body&&<Copy small>{item.keys.some(key=>draft.voiceFields.includes(key))?'Includes reviewed voice answers.':'Entered manually.'}</Copy>}<Button subtle onPress={()=>{setReviewing(true);move(item.page);}}>Edit</Button></View>)}
+      <Button subtle busy={busy} onPress={()=>void openStatements()}>Review statement imports</Button>
     </>}
     <Issue message={error}/>
-    {page>0&&<Button arrow busy={busy} onPress={()=>void save(Math.min(7,page+1),page===7)}>{page===7?(editing?'Save financial profile':'Finish setup'):page===6?'Continue to review':'Save and continue'}</Button>}
-    {(editing||reviewing)&&page!==7&&<Button subtle disabled={busy} onPress={()=>void save(7)}>Save and return to review</Button>}
+    <Issue message={localError}/>
+    {page>0&&<Button arrow busy={busy} onPress={()=>page===7?void save(7,true):move(page+1)}>{page===7?(editing?'Save financial profile':'Finish setup'):page===6?'Continue to review':'Continue'}</Button>}
+    {(editing||reviewing)&&page!==7&&<Button subtle disabled={busy} onPress={()=>move(7)}>Return to review</Button>}
     {!editing&&<Button subtle onPress={()=>void auth.auth.signOut({scope:'local'})}>Log out</Button>}
   </Screen>;
 }

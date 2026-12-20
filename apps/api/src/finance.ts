@@ -14,6 +14,14 @@ export function offsetMonth(period:string,offset:number) {
   date.setUTCMonth(date.getUTCMonth()+offset);
   return date.toISOString().slice(0,7);
 }
+export function spendingByCategory(activity:Pick<RecordOf<'transaction'>,'type'|'amount'|'category'>[]){
+  const categories=new Map<string,number>();
+  for(const item of activity){
+    if(item.type!=='expense'&&item.type!=='refund') continue;
+    categories.set(item.category,(categories.get(item.category)??0)+item.amount*(item.type==='refund'?-1:1));
+  }
+  return categories;
+}
 export function summarize(profile: Profile, records: {
   transactions: RecordOf<'transaction'>[];
   incomes: RecordOf<'income'>[];
@@ -27,10 +35,7 @@ export function summarize(profile: Profile, records: {
   const observedIncome = activity.filter(item => item.type === 'income');
   const actualIncome = observedIncome.length ? observedIncome.reduce((sum,item) => sum+item.amount,0) : null;
   const spend = activity.filter(item => item.type === 'expense' || item.type === 'refund');
-  const categories = new Map<string, number>();
-  for (const item of spend) {
-    categories.set(item.category, (categories.get(item.category) ?? 0) + item.amount * (item.type === 'refund' ? -1 : 1));
-  }
+  const categories = spendingByCategory(spend);
   const actualExpenses = spend.length ? [...categories.values()].reduce((sum,amount) => sum+amount,0) : null;
   const extraCommitments = profile.commitments.filter(item => !item.includedInExpenses);
   const estimates = [...Object.values(profile.expenses), ...extraCommitments.flatMap(item => item.amount === undefined ? [] : [item.amount])];
@@ -69,6 +74,7 @@ export function summarize(profile: Profile, records: {
     subscriptions:categories.get('Subscriptions') ?? null,
     recurringSubscriptions:{count:recurringSubscriptions.size,amount:[...recurringSubscriptions.values()].reduce((sum,item)=>sum+item,0)},
     discretionary, savingsContributions:plannedSavings,
+    recordedCoverage:{incomeEntries:observedIncome.length,expenseEntries:spend.length,statementEntries:activity.filter(item=>item.source==='statement').length},
     missingExpenseCategories:standardCategories.filter(category=>profile.expenses[category]===undefined).length,
     unpricedIncomeSources:incomeSources.filter(item=>item.frequency!=='irregular'&&item.amount===undefined).length,
     recent:activity.sort((first,second) => second.date.localeCompare(first.date)).slice(0,5)

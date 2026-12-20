@@ -1,14 +1,17 @@
 import * as DocumentPicker from 'expo-document-picker';
 import {useQuery} from '@tanstack/react-query';
 import {router} from 'expo-router';
-import {useState} from 'react';
+import {useEffect,useState} from 'react';
+import {File} from 'expo-file-system';
 import {Alert,Image,Platform,View} from 'react-native';
 import {categories,transaction,type StatementRow} from '@nemo/contracts';
 import {apiRoot,call,erase,errorText,formatMoney,post,upload,useAccount,useRefresh,useSession} from '../src/client';
 import {Back,Button,Chip,Copy,Heading,Input,Issue,Loading,Nemo,Progress,Screen,Title,styles} from '../src/ui';
 import {MoneyField} from '../src/setup';
+import {PdfPreview} from '../src/pdf-preview';
+import {clearStatementDraft,readStatementDraft,storeStatementDraft} from '../src/setup-draft';
 
-type Statement={id:string;name:string;status:'queued'|'extracting'|'categorizing'|'ready'|'confirmed'|'failed';rows?:StatementRow[];pages?:number;scannedPages?:number[];unreadablePages?:number[];error?:string;imported?:number};
+type Statement={id:string;name:string;status:'queued'|'extracting'|'categorizing'|'ready'|'confirmed'|'failed';rows?:StatementRow[];pages?:number;scannedPages?:number[];unreadablePages?:number[];error?:string;imported?:number;duplicates?:number};
 const processing=(item:Statement)=>['queued','extracting','categorizing'].includes(item.status);
 const names={queued:'Queued',extracting:'Extracting transactions',categorizing:'Checking categories',ready:'Ready to review',confirmed:'Imported',failed:'Processing failed'};
 export default function Statements(){
@@ -19,6 +22,7 @@ export default function Statements(){
   const [progress,setProgress]=useState<number|null>();
   const refresh=useRefresh();
   const list=useQuery({queryKey:['statements'],queryFn:()=>call<Statement[]>('/statements'),refetchInterval:query=>query.state.data?.some(processing)?1500:false});
+  useEffect(()=>()=>{if(picked&&Platform.OS!=='web')try{new File(picked.uri).delete();}catch{/* Picker cache was already cleared. */}},[picked]);
   const run=async(task:()=>Promise<void>)=>{
     setError('');setBusy(true);
     try{await task();}catch(problem){setError(errorText(problem));}finally{setBusy(false);}
@@ -48,11 +52,12 @@ export default function Statements(){
     <Title>Bank statements</Title>
     {item?<Review key={item.id} item={item} close={()=>setSelected(undefined)}/>:<>
       <Copy>Import recorded activity from a text PDF or a clear English scan. Review the actual pages and each extracted transaction before saving.</Copy>
-      <Copy small>Supported rows use YYYY-MM-DD or DD-MMM-YYYY, a description, and a signed amount or CR/DR marker. Maximum 10 MB and 30 pages.</Copy>
+      <Copy small>Choose a PDF up to 10 MB and 30 pages. Nemo reads signed amounts, CR/DR markers, and suitably labeled debit and credit columns.</Copy>
       <Button onPress={pick} busy={busy}>{picked?'Replace PDF':'Choose PDF'}</Button>
       {picked&&<View style={styles.surface}><Heading>{picked.name}</Heading><Copy small>{picked.size===undefined?'PDF selected':`${Math.ceil(picked.size/1024)} KB · Selected`}</Copy>
+        <PdfPreview key={picked.uri} file={picked}/>
         {progress===null?<Copy small>Uploading…</Copy>:progress!==undefined?<><Progress value={progress} label="Statement upload"/><Copy small>{Math.round(progress*100)}% uploaded</Copy></>:null}
-        <Button onPress={uploadFile} busy={busy}>Upload and preview</Button><Button subtle disabled={busy} onPress={()=>setPicked(undefined)}>Remove selection</Button>
+        <Button onPress={uploadFile} busy={busy}>Upload and process</Button><Button subtle disabled={busy} onPress={()=>setPicked(undefined)}>Remove selection</Button>
       </View>}
       <Issue message={error}/>
       <Heading>Import history</Heading>
@@ -71,9 +76,26 @@ function Review({item,close}:{item:Statement;close:()=>void}){
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   const refresh=useRefresh();
+  const owner=session?.user.id;
+  const hints=useQuery({queryKey:['statements',item.id,'review-hints'],enabled:item.status==='ready',queryFn:()=>call<{potentialDuplicates:string[]}>('/statements/'+item.id+'/review-hints')});
+  useEffect(()=>{
+    if(!owner||item.status!=='ready') return;
+    try{
+      const draft=readStatementDraft(owner,item.id);
+      const ids=new Set(item.rows?.map(row=>row.id));
+      if(draft?.length===ids.size&&draft.every(row=>ids.has(row.id)))setRows(draft);
+    }catch{setError('Saved corrections on this device could not be opened.');}
+  },[owner,item.id,item.status,item.rows]);
   const data=rows??item.rows??[];
+  const dates=data.map(row=>row.date).sort();
+  const excluded=data.filter(row=>!row.included).length;
+  const unclear=data.filter(row=>row.ambiguous).length;
   const money=(amount:number)=>formatMoney(amount,account.data?.profile.currency??'INR');
-  const updateRow=(value:StatementRow)=>{setRows(data.map(row=>row.id===value.id?value:row));setEdit(undefined);};
+  const updateRow=(value:StatementRow)=>{
+    const next=data.map(row=>row.id===value.id?value:row);
+    setRows(next);setEdit(undefined);
+    if(owner)try{storeStatementDraft(owner,item.id,next);}catch{setError('Corrections couldn’t be saved on this device. Keep this review open until you import.');}
+  };
   const totals=data.reduce((sum,row)=>{
     if(row.included&&row.type==='income') sum.income+=row.amount;
     if(row.included&&row.type==='expense') sum.expense+=row.amount;
@@ -85,6 +107,7 @@ function Review({item,close}:{item:Statement;close:()=>void}){
     try{
       if(remove){await call('/statements/'+item.id,erase);close();}
       else await call('/statements/'+item.id+'/confirm',post(data));
+      if(owner)try{clearStatementDraft(owner,item.id);}catch{/* The completed server record takes precedence. */}
       await refresh('statements','summary','records');
     }catch(problem){setError(errorText(problem));}finally{setBusy(false);}
   };
@@ -100,18 +123,28 @@ function Review({item,close}:{item:Statement;close:()=>void}){
     {item.status==='ready'&&<>
       {!!item.scannedPages?.length&&<Copy small>Nemo read scanned pages {item.scannedPages.join(', ')} using OCR. Check amounts, dates, and directions before including those rows.</Copy>}
       {!!item.unreadablePages?.length&&<Copy small>No rows could be read on pages {item.unreadablePages.join(', ')}. Add any missing transactions manually.</Copy>}
-      <View style={styles.surface}><Heading>Review extracted amounts</Heading><Copy>Income {money(totals.income)} · Net expenses {money(totals.expense)}</Copy><Copy small>These totals reflect selected rows before duplicate detection. Your monthly estimates stay in your financial profile.</Copy></View>
+      <View style={styles.surface}><Heading>Review extracted amounts</Heading>
+        {!!dates.length&&<Copy small>Extracted dates {dates[0]} to {dates.at(-1)}</Copy>}
+        <Copy small>{data.length} extracted · {unclear} unclear · {excluded} excluded</Copy>
+        {!!hints.data?.potentialDuplicates.length&&<Copy small>{hints.data.potentialDuplicates.length} original rows may already be in Activity.</Copy>}
+        <Copy>Income {money(totals.income)} · Net expenses {money(totals.expense)}</Copy><Copy small>These totals reflect selected rows. Nemo checks for matching activity at import.</Copy></View>
       {edit&&<ReviewRow key={edit.id} item={edit} cancel={()=>setEdit(undefined)} save={updateRow}/>}
       {data.slice(0,visible).map(value=><View style={styles.surface} key={value.id}>
         <View style={styles.spread}><View style={{flex:1}}><Copy>{value.description}</Copy><Copy small>{value.date} · {value.category} · {value.type}</Copy></View><Copy>{money(value.amount)}</Copy></View>
         {value.ambiguous&&<Copy small>Direction was unclear. Check the PDF before including this row.</Copy>}
+        {hints.data?.potentialDuplicates.includes(value.id)&&<Copy small>Possible match in Activity before corrections.</Copy>}
         <View style={styles.row}><Chip label={value.included?'Included':'Excluded'} selected={value.included} onPress={()=>updateRow({...value,included:!value.included})}/><Chip label="Edit" onPress={()=>setEdit(value)}/></View>
       </View>)}
       {visible<data.length&&<Button subtle onPress={()=>setVisible(visible+20)}>{`Show more rows (${visible} of ${data.length} shown)`}</Button>}
       <Button busy={busy} disabled={!!edit||!data.some(row=>row.included)||data.some(row=>row.included&&row.ambiguous)} onPress={()=>void run()}>Confirm selected transactions</Button>
     </>}
-    {item.status==='confirmed'&&<Copy>{item.imported??0} transactions added. Your recorded totals have been updated.</Copy>}
-    <Issue message={item.error??error}/>
+    {item.status==='confirmed'&&<Copy>{item.imported??0} transactions added.{item.duplicates?` ${item.duplicates} already in Activity.`:''}</Copy>}
+    <Issue message={error||item.error}/>
+    {item.status==='failed'&&<Button subtle busy={busy} onPress={()=>void (async()=>{
+      setBusy(true);setError('');
+      try{await call('/statements/'+item.id+'/retry',post({}));await refresh('statements');}
+      catch(problem){setError(errorText(problem));}finally{setBusy(false);}
+    })()}>Retry processing</Button>}
     <Button subtle disabled={busy} onPress={()=>Alert.alert('Delete statement?','This removes the PDF and its review. Confirmed transactions will remain in Activity.',[{text:'Cancel',style:'cancel'},{text:'Delete',style:'destructive',onPress:()=>void run(true)}])}>Delete statement</Button>
   </>;
 }

@@ -75,7 +75,10 @@ test('stream chunks follow validated financial lookup and combine into the persi
   const received:string[]=[];
   const output=await answerQuestion(measured,context,'What is left?',[],'2026-12',
     async()=>emptyFacts,value=>received.push(value));
-  assert.deepEqual(received,['There is ','no recorded remainder.']);
+  assert.deepEqual(received,[
+    'There isn’t enough recorded income and expense data to calculate cash flow for December 2026.\n\n',
+    'There is no recorded remainder.',
+  ]);
   assert.equal(output,received.join(''));
   assert.deepEqual(totals,[12]);
 });
@@ -91,13 +94,26 @@ test('voice extraction omits unknown facts and validates the shared setup contra
     assert.equal(request.response_format.json_schema.strict,true);
     assert.equal(request.messages[1].content.includes('demo@example.com'),false);
     return Response.json({choices:[{message:{content:JSON.stringify({
-      name:null,age:null,employment:'Student',occupation:null,currency:null,income:[],expenses:[],savings:null,debt:null,
+      name:'null',age:null,employment:'Student',occupation:null,currency:null,income:[],expenses:[{category:'Groceries',amount:'3000.25'}],savings:null,debt:null,
       commitments:[],intentions:[],challenges:[],questions:['How often are you paid?'],
     })}}]});
   });
   const voice=await voiceSetup(ai,Buffer.from('synthetic audio bytes'),'setup.m4a','audio/mp4',context);
-  assert.deepEqual(voice.draft,{employment:'Student'});
+  assert.deepEqual(voice.draft,{employment:'Student',expenses:{Groceries:300025}});
   assert.equal(voice.questions[0],'How often are you paid?');
+});
+
+test('renders valid fact references and withholds unsupported monetary claims during streaming',async()=>{
+  const outgoing:string[]=[];
+  const force={...ai,callTool:async()=>({id:'fact',name:'read_finances',arguments:'{"month":"2026-12","purchaseAmount":null}'}),
+    stream:async (_messages:unknown,_context:unknown,emit:(text:string)=>void)=>{
+      for(const chunk of ['Recorded cash flow: [[actual','Remaining]]. ','You have ₹9,','999 available. ','Budget [[budgets.77.remaining]].'])emit(chunk);
+      return '';
+    }};
+  const result=await answerQuestion(force,context,'How much is left?',[],'2026-12',async()=>({...emptyFacts,actualRemaining:3210100}),text=>outgoing.push(text));
+  assert.match(result,/₹32,101/);
+  assert.doesNotMatch(outgoing.join(''),/9,999|budgets\.77/);
+  assert.equal(result,outgoing.join(''));
 });
 
 test('honors provider retry-after and counts every bounded retry',async t=>{

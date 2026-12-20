@@ -6,12 +6,15 @@ import * as Notifications from 'expo-notifications';
 import {reloadAppAsync} from 'expo';
 import {ActivityIndicator,Image,Modal,Platform,Pressable,ScrollView,StyleSheet,Text,View} from 'react-native';
 import {useEffect,useState,type ReactNode} from 'react';
+import {id,month} from '@nemo/contracts';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {CircleAlert} from 'lucide-react-native';
-import {apiRoot,auth,errorText,queryClient,renderHostedApi,SessionProvider,useAccount,useSession} from '../src/client';
+import {apiRoot,auth,errorText,localMonth,queryClient,renderHostedApi,SessionProvider,useAccount,useSession} from '../src/client';
 import {Button,color,Copy,Heading,Issue,styles} from '../src/ui';
-import {setReminders} from '../src/reminders';
+import {clearReminders} from '../src/reminders';
+import {shiftMonth} from '../src/finance';
+import {useSpendingAlerts} from '../src/spending-alerts';
 import nemoWave from '../assets/nemo-wave.png';
 
 void SplashScreen.preventAutoHideAsync().catch(()=>{});
@@ -23,6 +26,9 @@ function Navigation({openNotes}:{openNotes:()=>void}){
   const [actionError,setActionError]=useState('');
   const complete=!!account.data?.profile.complete;
   const needsAccount=!!session&&!recovery&&!account.data;
+  const owner=session?.user.id;
+  const preferences=account.data?.preferences;
+  useSpendingAlerts(owner,complete&&!recovery&&!!preferences?.spending);
   useEffect(()=>{void SplashScreen.hideAsync().catch(()=>{});},[]);
   useEffect(()=>{
     if(ready) return;
@@ -34,8 +40,16 @@ function Navigation({openNotes}:{openNotes:()=>void}){
     if(!session||recovery||!complete||Platform.OS==='web') return;
     const open=(response:Notifications.NotificationResponse)=>{
       const data=response.notification.request.content.data;
-      if(data?.route==='/plan') router.navigate('/plan');
-      if(data?.route==='/home') router.navigate({pathname:'/home',params:data.previous?{previous:'1'}:{}});
+      if(data?.owner===session.user.id){
+        if(data.kind==='monthlyBudget') router.navigate({pathname:'/plan',params:{month:localMonth(),section:'budget'}});
+        if(data.kind==='goal'&&id.safeParse(data.goal).success) router.navigate({pathname:'/plan',params:{goal:String(data.goal)}});
+        if(data.kind==='budgetAlert'&&id.safeParse(data.budget).success&&month.safeParse(data.month).success) router.navigate({pathname:'/plan',params:{month:String(data.month),budget:String(data.budget)}});
+        if(data.kind==='summary'){
+          const date=new Date(response.notification.date);
+          const notificationMonth=Number.isFinite(date.getTime())?localMonth(date):localMonth();
+          router.navigate({pathname:'/monthly-summary',params:{month:shiftMonth(notificationMonth,-1)}});
+        }
+      }
       Notifications.clearLastNotificationResponse();
     };
     const last=Notifications.getLastNotificationResponse();
@@ -43,9 +57,7 @@ function Navigation({openNotes}:{openNotes:()=>void}){
     const listener=Notifications.addNotificationResponseReceivedListener(open);
     return ()=>listener.remove();
   },[session,recovery,complete]);
-  useEffect(()=>{
-    if(session&&account.data&&complete) void setReminders(account.data.preferences,false).catch(()=>{});
-  },[session?.user.id,complete]);
+  useEffect(()=>{if(ready&&!owner)void clearReminders().catch(()=>{});},[ready,owner]);
   if(!ready){
     if(!restoreTimedOut) return <StartupPage title="Starting Nemo" message="Restoring your session." pending openNotes={openNotes}/>;
     return <StartupPage title="Couldn’t restore your session" message="Check your internet connection, then try reopening Nemo." openNotes={openNotes}>
@@ -77,9 +89,11 @@ function Navigation({openNotes}:{openNotes:()=>void}){
     <Stack.Protected guard={!!session&&!recovery&&!complete}><Stack.Screen name="setup"/></Stack.Protected>
     <Stack.Protected guard={!!session&&!recovery&&complete}><Stack.Screen name="(tabs)"/></Stack.Protected>
     <Stack.Protected guard={!!session&&!recovery&&complete}><Stack.Screen name="financial-profile"/></Stack.Protected>
+    <Stack.Protected guard={!!session&&!recovery&&complete}><Stack.Screen name="monthly-summary"/></Stack.Protected>
     <Stack.Protected guard={!!session&&!recovery}><Stack.Screen name="statements"/></Stack.Protected>
   </Stack>;
 }
+
 
 function StartupPage({title,message,pending=false,openNotes,children}:{
   title:string;message?:string;pending?:boolean;openNotes:()=>void;children?:ReactNode;

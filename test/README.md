@@ -43,6 +43,7 @@ Use these after the calculation checks, or leave them unconfirmed to preserve th
 | [06-scanned-statement.pdf](06-scanned-statement.pdf) | OCR should find ₹14,000 of rent and ₹54,000 of salary on an image-only page. Both rows start excluded for review. Leave the scan unconfirmed if you are continuing the calculation checks. On a fresh account, selecting and importing both gives ₹40,000 recorded cash flow. |
 | [07-no-transactions.pdf](07-no-transactions.pdf) | This is a valid PDF. Processing should report that it found no supported transaction rows. Activity should stay unchanged. |
 | [08-invalid-file.pdf](08-invalid-file.pdf) | This file intentionally has a `.pdf` extension but contains plain text. Nemo or the device’s picker should reject it. Activity should stay unchanged. |
+| [09-debit-credit-balance.pdf](09-debit-credit-balance.pdf) | Use a separate synthetic account. Two rows should be extracted. The expected totals are ₹1,23,456 income, ₹1,234.56 net expenses, and ₹1,22,221.44 cash flow. The row with both debit and credit filled should be skipped. The running balances should never appear as transaction amounts. |
 
 ## Calculation checks
 

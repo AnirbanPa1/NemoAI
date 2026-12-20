@@ -5,16 +5,18 @@ import rateLimit from '@fastify/rate-limit';
 import { randomUUID } from 'node:crypto';
 import { PassThrough } from 'node:stream';
 import { and, desc, eq, ilike, sql } from 'drizzle-orm';
-import { categories, challenges, id, intentions, label, money, month, positive, preferences, profile, recordSchemas, reviewedRows, type Kind, type RecordOf } from '@nemo/contracts';
+import { categories, challenges, goal as goalSchema, id, intentions, label, money, month, positive, preferences, profile, recordSchemas, reviewedRows, type Kind, type RecordOf } from '@nemo/contracts';
 import { z } from 'zod';
-import { accounts, aiUsage, records, turns, type Db } from './db.ts';
+import { accounts, aiUsage, notificationDevices, records, turns, type Db } from './db.ts';
 import { currentMonth, offsetMonth, purchaseImpact, summarize } from './finance.ts';
 import { required, ServiceError } from './errors.ts';
 import { answerQuestion, voiceSetup } from './ai/assistant.ts';
 import { createGroq } from './ai/groq.ts';
 import { createMeter } from './ai/meter.ts';
 import type { AIService } from './ai/types.ts';
-import { confirm, enqueue, preview } from './statements.ts';
+import { confirm, enqueue, preview, reviewHints, retryStatement } from './statements.ts';
+import {evaluateBudgetAlerts,lockAccount} from './budget-alerts.ts';
+import {expoToken} from './push.ts';
 
 export type Verify = (token:string) => Promise<string>;
 export const verifySupabase: Verify = async token => {
@@ -30,6 +32,11 @@ const decodeRecord = <K extends Kind>(kind:K,row:typeof records.$inferSelect) =>
 const owned = (owner:string,kind:string,key?:string) =>
   and(eq(records.owner,owner),eq(records.kind,kind),key ? eq(records.id,key) : undefined);
 const exposed = (row:typeof records.$inferSelect) => ({...(row.data as object),id:row.id});
+const commitmentLabels=[
+  [/\b(?:mortgage|home loan)\b/i,'Home loan'],[/\b(?:car|auto|vehicle)\b/i,'Vehicle payment'],
+  [/\b(?:education|student|tuition)\b/i,'Education payment'],[/\b(?:credit card|card repayment)\b/i,'Credit card repayment'],
+  [/\b(?:rent|housing)\b/i,'Housing payment'],[/\b(?:insurance|premium)\b/i,'Insurance payment'],
+] as const;
 
 export async function buildServer(db:Db,verify:Verify = verifySupabase, logger = true, ai:AIService = createGroq(createMeter(db))) {
   const app = Fastify({logger,bodyLimit:1024*1024});
@@ -79,22 +86,26 @@ export async function buildServer(db:Db,verify:Verify = verifySupabase, logger =
       return summarize(state.profile,{transactions,incomes,budgets,goals,contributions},period);
     }
     api.get('/account',request => account(request.owner));
-    api.put('/profile',async request => {
-      const next = profile.parse(request.body);
-      await db.transaction(async tx => {
-        const [previous] = await tx.select({profile:accounts.profile}).from(accounts).where(eq(accounts.id,request.owner)).for('update');
+    const updateProfile=(owner:string,update:(prior:z.infer<typeof profile>)=>z.infer<typeof profile>)=>
+      db.transaction(async tx => {
+        const [previous] = await tx.select({profile:accounts.profile}).from(accounts).where(eq(accounts.id,owner)).for('update');
         const prior = profile.parse(previous?.profile ?? {});
+        const next=update(prior);
         if (prior.complete && !next.complete) throw new ServiceError(409,'Financial setup has already been completed.');
         if (prior.currency !== next.currency) {
-          const [entry] = await tx.select({id:records.id}).from(records).where(and(eq(records.owner,request.owner),sql`${records.kind} in ('transaction','income','budget','goal','statement')`)).limit(1);
+          const [entry] = await tx.select({id:records.id}).from(records).where(and(eq(records.owner,owner),sql`${records.kind} in ('transaction','income','budget','goal','statement')`)).limit(1);
           const priorAmounts=prior.income.some(item=>item.amount!==undefined)||Object.keys(prior.expenses).length||prior.savings!==undefined||prior.debt!==undefined||prior.commitments.some(item=>item.amount!==undefined);
           if (entry || (prior.complete && priorAmounts)) {
             throw new ServiceError(409,'Currency cannot change after financial amounts have been saved.');
           }
         }
-        await tx.update(accounts).set({profile:next}).where(eq(accounts.id,request.owner));
+        await tx.update(accounts).set({profile:next}).where(eq(accounts.id,owner));
+        return next;
       });
-      return next;
+    api.put('/profile',request=>updateProfile(request.owner,()=>profile.parse(request.body)));
+    api.patch('/profile/currency',request=>{
+      const {currency}=z.object({currency:z.enum(['INR','USD','GBP','EUR'])}).parse(request.body);
+      return updateProfile(request.owner,prior=>({...prior,currency}));
     });
     api.put('/preferences',async request => {
       const next = preferences.parse(request.body);
@@ -114,6 +125,34 @@ export async function buildServer(db:Db,verify:Verify = verifySupabase, logger =
       return {ok:true};
     });
     api.get('/summary',request => snapshot(request.owner,z.object({month:month.default(currentMonth())}).parse(request.query).month));
+    api.get('/budget-alerts',async request=>{
+      if(!(await account(request.owner)).preferences.spending) return [];
+      const result=await db.select().from(records).where(and(owned(request.owner,'budget_alert'),
+        sql`${records.data}->>'month' = ${currentMonth()} and ${records.data}->>'visible' = 'true'`))
+        .orderBy(desc(records.createdAt)).limit(30);
+      return result.map(exposed);
+    });
+    api.put('/notification-devices',{config:{rateLimit:{max:8,timeWindow:'1 minute'}}},async request=>{
+      if(process.env.EXPO_PUSH_ENABLED!=='true') throw new ServiceError(503,'Remote notifications are unavailable. Device reminders still work.');
+      const {token,previous}=z.object({token:expoToken,previous:id.optional()}).parse(request.body);
+      return db.transaction(async tx=>{
+        await lockAccount(tx,request.owner);
+        if(previous) await tx.delete(notificationDevices).where(and(eq(notificationDevices.id,previous),
+          eq(notificationDevices.owner,request.owner),sql`${notificationDevices.token} <> ${token}`));
+        const [same]=await tx.select().from(notificationDevices).where(eq(notificationDevices.token,token));
+        if(same?.owner===request.owner) return {id:same.id};
+        const own=await tx.select({id:notificationDevices.id}).from(notificationDevices).where(eq(notificationDevices.owner,request.owner)).limit(8);
+        if(own.length>=8) throw new ServiceError(409,'This account has reached its notification device limit.');
+        if(same) await tx.delete(notificationDevices).where(eq(notificationDevices.id,same.id));
+        const newId=randomUUID();
+        await tx.insert(notificationDevices).values({id:newId,owner:request.owner,token});
+        return {id:newId};
+      });
+    });
+    api.delete('/notification-devices/:id',async request=>{
+      await db.delete(notificationDevices).where(and(eq(notificationDevices.owner,request.owner),eq(notificationDevices.id,paramId.parse(request.params).id)));
+      return {ok:true};
+    });
     api.post('/purchase-impact',async request => {
       const input=z.object({month:month.default(currentMonth()),amount:positive,category:label.optional(),plannedSavings:money.default(0)}).parse(request.body);
       return purchaseImpact(await snapshot(request.owner,input.month),input.amount,input.category,input.plannedSavings);
@@ -137,27 +176,49 @@ export async function buildServer(db:Db,verify:Verify = verifySupabase, logger =
       api.post('/records/'+kind,async (request,reply) => {
         const data = schema.parse(request.body);
         const row = await db.transaction(async tx => {
+          let goalCompleted=false;
+          if(kind==='transaction'||kind==='budget') await lockAccount(tx,request.owner);
           if (kind === 'contribution' && 'goalId' in data) {
-            const [goal] = await tx.select({id:records.id}).from(records).where(owned(request.owner,'goal',data.goalId)).for('update');
+            const [goal] = await tx.select({data:records.data}).from(records).where(owned(request.owner,'goal',data.goalId)).for('update');
             if (!goal) throw new ServiceError(404,'Savings goal not found.');
+            const limits=goalSchema.parse(goal.data);
+            const [total]=await tx.select({saved:sql<number>`coalesce(sum((${records.data}->>'amount')::bigint),0)`.mapWith(Number)})
+              .from(records).where(and(owned(request.owner,'contribution'),sql`${records.data}->>'goalId' = ${data.goalId}`));
+            const saved=limits.initial+(total?.saved??0);
+            goalCompleted=saved<limits.target&&saved+data.amount>=limits.target;
           }
           const [created] = await tx.insert(records).values({id:randomUUID(),owner:request.owner,kind,data}).returning();
-          return created!;
+          if(kind==='budget'&&'month' in data) await evaluateBudgetAlerts(tx,request.owner,[data.month]);
+          if(kind==='transaction'&&'date' in data) await evaluateBudgetAlerts(tx,request.owner,[data.date.slice(0,7)]);
+          return {...exposed(created!),...(kind==='contribution'?{goalCompleted}:{})};
         });
-        return reply.code(201).send(exposed(row));
+        return reply.code(201).send(row);
       });
       if (kind !== 'contribution') api.put('/records/'+kind+'/:id',async request => {
         const data = schema.parse(request.body);
-        const [row] = await db.update(records).set({data}).where(owned(request.owner,kind,paramId.parse(request.params).id)).returning();
-        if (!row) throw new ServiceError(404,'Record not found.');
-        return exposed(row);
+        const scope=owned(request.owner,kind,paramId.parse(request.params).id);
+        return db.transaction(async tx=>{
+          if(kind==='transaction'||kind==='budget') await lockAccount(tx,request.owner);
+          const [before]=await tx.select({data:records.data}).from(records).where(scope);
+          const [row]=await tx.update(records).set({data}).where(scope).returning();
+          if(!row) throw new ServiceError(404,'Record not found.');
+          if(kind==='budget'&&'month' in data) await evaluateBudgetAlerts(tx,request.owner,[data.month]);
+          if(kind==='transaction'&&'date' in data) {
+            const prior=z.object({date:z.string()}).parse(before?.data);
+            await evaluateBudgetAlerts(tx,request.owner,[prior.date.slice(0,7),data.date.slice(0,7)]);
+          }
+          return exposed(row);
+        });
       });
       api.delete('/records/'+kind+'/:id',async request => {
         const key = paramId.parse(request.params).id;
         await db.transaction(async tx => {
-          const [row] = await tx.delete(records).where(owned(request.owner,kind,key)).returning({id:records.id});
+          if(kind==='transaction'||kind==='budget') await lockAccount(tx,request.owner);
+          const [row] = await tx.delete(records).where(owned(request.owner,kind,key)).returning({data:records.data});
           if (!row) throw new ServiceError(404,'Record not found.');
           if (kind === 'goal') await tx.delete(records).where(and(owned(request.owner,'contribution'),sql`${records.data}->>'goalId' = ${key}`));
+          if (kind === 'budget') await tx.delete(records).where(and(owned(request.owner,'budget_alert'),sql`${records.data}->>'budgetId' = ${key}`));
+          if (kind === 'transaction') await evaluateBudgetAlerts(tx,request.owner,[z.object({date:z.string()}).parse(row.data).date.slice(0,7)]);
         });
         return {ok:true};
       });
@@ -183,6 +244,8 @@ export async function buildServer(db:Db,verify:Verify = verifySupabase, logger =
       return reply.type('image/png').header('Cache-Control','private, no-store').send(await preview(db,request.owner,paramId.parse(request.params).id,page));
     });
     api.post('/statements/:id/confirm',request => confirm(db,request.owner,paramId.parse(request.params).id,reviewedRows.parse(request.body)));
+    api.get('/statements/:id/review-hints',request=>reviewHints(db,request.owner,paramId.parse(request.params).id));
+    api.post('/statements/:id/retry',request => retryStatement(db,request.owner,paramId.parse(request.params).id));
     api.delete('/statements/:id',async request => {
       const [row] = await db.delete(records).where(owned(request.owner,'statement',paramId.parse(request.params).id)).returning({id:records.id});
       if (!row) throw new ServiceError(404,'Statement not found.');
@@ -227,7 +290,9 @@ export async function buildServer(db:Db,verify:Verify = verifySupabase, logger =
             discretionary:discretionary.slice(0,5).map(({category,amount})=>({category:safeCategory(category),amount})),
             budgets:budgets.slice(0,15).map(({category,amount,spent,remaining})=>({category:category===null?null:safeCategory(category),amount,spent,remaining})),
             goals:goals.slice(0,8).map(({target,saved,remaining})=>({target,saved,remaining})),
-            commitments:commitments.sort((a,b)=>(b.amount??0)-(a.amount??0)).slice(0,8).map(({amount,includedInExpenses})=>({amount,includedInExpenses})),
+            commitments:commitments.sort((a,b)=>(b.amount??0)-(a.amount??0)).slice(0,8).map(({name,amount,includedInExpenses},index)=>({
+              label:commitmentLabels.find(([pattern])=>pattern.test(name))?.[1]??`Monthly commitment ${index+1}`,amount,includedInExpenses
+            })),
             incomeSources:incomeSources.slice(0,12).map(({amount,frequency})=>({amount,frequency})),
             intentions:state.profile.intentions.filter(item=>intentions.includes(item)),
             challenges:state.profile.challenges.filter(item=>challenges.includes(item))};

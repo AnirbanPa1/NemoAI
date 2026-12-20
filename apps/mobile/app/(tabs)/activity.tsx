@@ -14,7 +14,7 @@ const types=['expense','income','transfer','refund'] as const;
 type Type=typeof types[number];
 export default function Activity(){
   const tabClearance=useTabBarClearance();
-  const params=useLocalSearchParams<{action?:Type;month?:string}>();
+  const params=useLocalSearchParams<{action?:Type;month?:string;category?:string}>();
   const [tab,setTab]=useState<'transaction'|'income'>('transaction');
   const [edit,setEdit]=useState<{type:Type|'recurring';item?:RecordOf<'transaction'>|RecordOf<'income'>}>();
   const [search,setSearch]=useState('');
@@ -29,9 +29,9 @@ export default function Activity(){
   useEffect(()=>{if(params.action){setEdit({type:params.action});router.setParams({action:undefined});}},[params.action]);
   useEffect(()=>{
     if(!params.month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(params.month)) return;
-    setTab('transaction');setSearch('');setQuery('');setCategory('');setType(undefined);setPeriod(params.month);setFilter(false);
-    router.setParams({month:undefined});
-  },[params.month]);
+    setTab('transaction');setSearch('');setQuery('');setCategory(typeof params.category==='string'?params.category.slice(0,100):'');setType(undefined);setPeriod(params.month);setFilter(!!params.category);
+    router.setParams({month:undefined,category:undefined});
+  },[params.month,params.category]);
   useEffect(()=>{const timer=setTimeout(()=>setQuery(search.trim()),260);return ()=>clearTimeout(timer);},[search]);
   const pages=useInfiniteQuery({
     queryKey:['records',tab,query,category,period,type],initialPageParam:0,

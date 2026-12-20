@@ -1,0 +1,53 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<< /Length 670 >>
+stream
+BT /F1 11 Tf
+1 0 0 1 36 760 Tm (Date) Tj
+1 0 0 1 164 760 Tm (Description) Tj
+1 0 0 1 295 760 Tm (Debit) Tj
+1 0 0 1 385 760 Tm (Credit) Tj
+1 0 0 1 475 760 Tm (Balance) Tj
+1 0 0 1 36 740 Tm (02/12/2026) Tj
+1 0 0 1 164 740 Tm (Salary) Tj
+1 0 0 1 295 740 Tm (-) Tj
+1 0 0 1 385 740 Tm (1,23,456.00) Tj
+1 0 0 1 475 740 Tm (3,23,456.00) Tj
+1 0 0 1 36 720 Tm (03-12-2026) Tj
+1 0 0 1 164 720 Tm (Supermarket) Tj
+1 0 0 1 295 720 Tm (1,234.56) Tj
+1 0 0 1 385 720 Tm (-) Tj
+1 0 0 1 475 720 Tm (322,221.44) Tj
+1 0 0 1 36 700 Tm (4 December 2026) Tj
+1 0 0 1 164 700 Tm (Both columns) Tj
+1 0 0 1 295 700 Tm (10.00) Tj
+1 0 0 1 385 700 Tm (20.00) Tj
+1 0 0 1 475 700 Tm (322,231.44) Tj
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000185 00000 n 
+0000000311 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1032
+%%EOF

@@ -7,6 +7,7 @@ import {createContext,useContext,useEffect,useState,type ReactNode} from 'react'
 import {AppState,Platform} from 'react-native';
 import type {Preferences,Profile} from '@nemo/contracts';
 import {fetch as expoFetch} from 'expo/fetch';
+import {clearSetupDraft,clearStatementDrafts} from './setup-draft';
 
 async function withTimeout<T>(work:(signal:AbortSignal)=>Promise<T>,ms:number,message:string,parent?:AbortSignal|null):Promise<T>{
   const controller=new AbortController();
@@ -57,6 +58,7 @@ export function SessionProvider({children}:{children:ReactNode}){
   useEffect(()=>{
     let subject:string|undefined;
     const {data:{subscription}} = auth.auth.onAuthStateChange((event,current)=>{
+      if(subject&&subject!==current?.user.id){try{clearSetupDraft(subject);clearStatementDrafts(subject);}catch{/* Local storage can be unavailable. */}}
       if (subject !== current?.user.id) queryClient.clear();
       subject = current?.user.id;
       setSession(current);
@@ -153,11 +155,12 @@ export function useAccount(){
 }
 export function useRefresh(){
   const client=useQueryClient();
-  return async (...keys:string[])=>Promise.all(keys.map(key=>client.invalidateQueries({queryKey:[key]})));
+  return async (...keys:string[])=>Promise.all([...new Set(keys.includes('summary')?[...keys,'budget-alerts']:keys)]
+    .map(key=>client.invalidateQueries({queryKey:[key]})));
 }
 export function localDate(date=new Date()){
   return [date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
 }
-export const localMonth = ()=>localDate().slice(0,7);
+export const localMonth = (date?:Date)=>localDate(date).slice(0,7);
 export {formatMoney,parseAmount} from '@nemo/contracts';
 export const errorText=(error:unknown)=>error instanceof Error ? error.message : 'Something went wrong. Please try again.';

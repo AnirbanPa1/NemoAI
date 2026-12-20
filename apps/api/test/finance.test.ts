@@ -63,3 +63,20 @@ test('keeps unclear directions excluded and normalizes duplicate identity',()=>{
   assert.equal(extractRows('07-Dec-2026 Metro +50.00 DR','INR')[0]?.ambiguous,true);
   assert.throws(()=>extractRows('07-Dec-2026 Metro $50.00 DR','INR'),/currency/);
 });
+
+test('reads recognized debit and credit columns without using running balances',()=>{
+  const rows=extractRows([
+    'Date  Description  Debit  Credit  Balance',
+    '02/12/2026  Monthly salary  -  1,23,456.00  3,23,456.00',
+    '03-12-2026  Supermarket  1,234.56  -  322,221.44',
+    '4 December 2026  Ambiguous  10.00  20.00  322,231.44',
+  ].join('\n'));
+  assert.deepEqual(rows.map(({date,amount,type})=>({date,amount,type})),[
+    {date:'2026-12-02',amount:12_345_600,type:'income'},
+    {date:'2026-12-03',amount:123_456,type:'expense'},
+  ]);
+  assert.deepEqual(extractRows('Dec 4, 2026 Grocery Store -12.50 1000.00'),[]);
+  const [wrapped]=extractRows('4 December 2026 Green Grocer\nWeekly shopping -425.50');
+  assert.equal(wrapped?.description,'Green Grocer Weekly shopping');
+  assert.equal(wrapped?.amount,42_550);
+});

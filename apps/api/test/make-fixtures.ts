@@ -1,5 +1,5 @@
 import {mkdir,writeFile} from 'node:fs/promises';
-import {demoProfile,pdf,statementLines} from './fixtures.ts';
+import {balanceStatementLines,demoProfile,pdf,statementLines} from './fixtures.ts';
 import {extractRows} from '../src/statements.ts';
 
 const directory=new URL('../../../fixtures/',import.meta.url);
@@ -30,3 +30,4 @@ const files={
   'workspace.json':JSON.stringify(workspace,null,2)+'\n',
 };
 for(const [name,file] of Object.entries(files)) await writeFile(new URL(name,directory),file);
+await writeFile(new URL('../../../test/09-debit-credit-balance.pdf',import.meta.url),pdf([balanceStatementLines],true));

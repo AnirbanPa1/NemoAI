@@ -2,11 +2,10 @@
 import {useEffect,useState} from 'react';
 import {Pressable,StyleSheet,Text,View} from 'react-native';
 import {ArrowDownLeft,ArrowLeftRight,ArrowUpRight,ChevronDown,ChevronLeft,ChevronRight,ChevronUp,FileUp} from 'lucide-react-native';
-import {errorText,formatMoney,localMonth,useAccount,useSession} from '../../src/client';
+import {errorText,formatMoney,localMonth,useAccount} from '../../src/client';
 import {monthName,shiftMonth,useSummary} from '../../src/finance';
-import {notifyOverspending} from '../../src/reminders';
 import {useWorkspace} from '../../src/workspace';
-import {Button,Copy,Heading,Issue,Loading,Nemo,Screen,Title,color,styles} from '../../src/ui';
+import {Button,Copy,Heading,Issue,Loading,Nemo,Progress,Screen,Title,color,styles} from '../../src/ui';
 
 const chartColors=['#31533C','#628258','#829E65','#B0C481'];
 const categoryPreview=3;
@@ -21,11 +20,7 @@ export default function Home(){
   },[previous,setPeriod]);
   const summary=useSummary(period);
   const account=useAccount();
-  const {session}=useSession();
   const data=summary.data;
-  useEffect(()=>{
-    if(data&&data.month===localMonth()&&account.data?.preferences.spending&&session) void notifyOverspending(session.user.id,data.month,data.budgets).catch(()=>{});
-  },[data,account.data?.preferences.spending,session?.user.id]);
   if(summary.isPending) return <Loading/>;
   if(!data) return <Screen tab><Title>Home</Title><Issue message={errorText(summary.error)}/><Button onPress={()=>void summary.refetch()}>Try again</Button></Screen>;
   const money=(value:number|null)=>formatMoney(value,data.currency);
@@ -34,6 +29,7 @@ export default function Home(){
   const otherAmount=spent.slice(chartColors.length).reduce((sum,item)=>sum+item.amount,0);
   const over=data.budgets.find(item=>item.remaining<0);
   const overall=data.budgets.find(item=>item.category===null);
+  const activeGoal=data.goals.find(item=>item.remaining>0);
   const name=account.data?.profile.name?.trim().split(/\s+/)[0];
   const insight=over?(over.category??'Monthly budget')+' is '+money(-over.remaining)+' over budget.':
     spent[0]?spent[0].category+' was your largest spending category.':'Record an expense or import a statement to start.';
@@ -42,7 +38,7 @@ export default function Home(){
     <View style={styles.spread}>
       <View style={homeStyles.flex}><Title>{name?'Hi, '+name+'.':'Home'}</Title></View>
       <Pressable accessibilityRole="button" accessibilityLabel="Talk to Nemo" onPress={()=>router.navigate('/nemo')} style={homeStyles.mascot}>
-        <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden><Nemo size={42} state={over?'concerned':'idle'}/></View>
+        <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden><Nemo size={42} state={over?'concerned':data.goals.some(goal=>goal.remaining===0)?'happy':(data.actualRemaining??0)>0?'encouraging':'idle'}/></View>
       </Pressable>
     </View>
     <View style={homeStyles.hero}>
@@ -53,6 +49,7 @@ export default function Home(){
       </View>
       <Text style={homeStyles.heroLabel}>Recorded cash flow</Text>
       <Text adjustsFontSizeToFit numberOfLines={1} minimumFontScale={0.55} style={[styles.amount,homeStyles.balance]}>{money(data.actualRemaining)}</Text>
+      <Text style={homeStyles.heroLabel}>Recorded income minus recorded expenses</Text>
       <View style={homeStyles.metrics}>
         <View style={homeStyles.metric}><Text style={homeStyles.heroLabel}>Income</Text><Text style={[styles.amount,homeStyles.metricAmount]}>{money(data.actualIncome)}</Text></View>
         <View style={homeStyles.metric}><Text style={homeStyles.heroLabel}>Net expenses</Text><Text style={[styles.amount,homeStyles.metricAmount]}>{money(data.actualExpenses)}</Text></View>
@@ -105,15 +102,19 @@ export default function Home(){
       </Pressable>
       {estimatesExpanded&&<View style={homeStyles.detailContent}>
         <Copy small>Income {money(data.estimateIncome)} · Expenses {money(data.estimateExpenses)}</Copy>
-        <Copy small>Current savings {money(data.savings)}</Copy>
-        {(data.missingExpenseCategories>0||data.unpricedIncomeSources>0)&&<Copy small>Estimates include the amounts you’ve entered.</Copy>}
+        {(data.missingExpenseCategories>0||data.unpricedIncomeSources>0)&&<Copy small>Partial estimate · Some planned amounts are missing.</Copy>}
       </View>}
+      <View style={[styles.spread,homeStyles.detailRow]}><Text style={[homeStyles.body,homeStyles.flex]}>Current savings</Text><Text style={[homeStyles.body,styles.amount]}>{money(data.savings)}</Text></View>
       <View style={styles.divider}/>
       <Pressable accessibilityRole="button" onPress={()=>router.navigate('/plan')} style={[styles.spread,homeStyles.detailRow]}>
         <Text style={[homeStyles.body,homeStyles.flex]}>Budgets and goals</Text>
         {overall&&<Text style={[homeStyles.meta,{flexShrink:1}]}>{money(Math.abs(overall.remaining))+(overall.remaining<0?' over budget':' left')}</Text>}
         <ChevronRight size={15} color={color.green}/>
       </Pressable>
+      {activeGoal&&<Pressable accessibilityRole="button" accessibilityLabel={`Savings goal ${activeGoal.name}, ${money(activeGoal.remaining)} to go`} onPress={()=>router.navigate({pathname:'/plan',params:{goal:activeGoal.id}})} style={[homeStyles.detailContent,{paddingBottom:12}]}>
+        <View style={styles.spread}><Text style={[homeStyles.body,homeStyles.flex]}>{activeGoal.name}</Text><Text style={homeStyles.meta}>{money(activeGoal.remaining)} to go</Text></View>
+        <Progress label={activeGoal.name} value={activeGoal.progress}/>
+      </Pressable>}
     </View>
     <View style={[styles.surface,homeStyles.insight]}>
       <Pressable accessibilityRole="button" accessibilityLabel={'Nemo insight. '+insight} accessibilityState={{expanded:insightExpanded}} onPress={()=>setInsightExpanded(!insightExpanded)} style={[styles.spread,homeStyles.detailRow]}>
@@ -123,7 +124,7 @@ export default function Home(){
       {insightExpanded&&<View style={homeStyles.detailContent}>
         {data.recurringSubscriptions.count>0&&<Copy small>{data.recurringSubscriptions.count} subscription merchants also appeared last month. Their recorded charges total {money(data.recurringSubscriptions.amount)} this month.</Copy>}
         {data.discretionary[0]&&<Copy small>Review {data.discretionary[0].category.toLowerCase()}, where you recorded {money(data.discretionary[0].amount)} in net spending.</Copy>}
-        <Pressable accessibilityRole="button" onPress={()=>router.navigate('/nemo')} style={homeStyles.link}><Text style={homeStyles.linkText}>Talk to Nemo</Text><ChevronRight size={14} color={color.green}/></Pressable>
+        {(over||spent[0])&&<Pressable accessibilityRole="button" onPress={()=>over?router.navigate({pathname:'/plan',params:{month:data.month,budget:over.id}}):router.navigate({pathname:'/activity',params:{month:data.month,category:spent[0]?.category}})} style={homeStyles.link}><Text style={homeStyles.linkText}>{over?'Review budget':'View matching transactions'}</Text><ChevronRight size={14} color={color.green}/></Pressable>}
       </View>}
     </View>
   </Screen>;

@@ -22,3 +22,5 @@ services:
         sync: false
       - key: GROQ_DATA_CONTROLS_CONFIRMED
         sync: false
+      - key: EXPO_PUSH_ENABLED
+        value: "false"

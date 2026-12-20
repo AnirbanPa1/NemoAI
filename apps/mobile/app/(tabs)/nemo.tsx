@@ -1,5 +1,5 @@
 import {useQuery} from '@tanstack/react-query';
-import {router,useFocusEffect} from 'expo-router';
+import {router,useFocusEffect,useLocalSearchParams} from 'expo-router';
 import {useCallback,useEffect,useRef,useState,type ComponentRef,type ReactNode} from 'react';
 import {ActivityIndicator,Alert,Keyboard,KeyboardAvoidingView,Modal,Platform,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
 import {SafeAreaView,useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -17,6 +17,7 @@ type Sheet='history'|'tools'|'purchase'|'prompts';
 const examples=['How much money do I have left this month?','Where am I spending most of my money?','How much should I save from my paycheck?','Can I afford to spend more this month?','How much am I spending on subscriptions?','How can I reduce my monthly expenses?','What are my biggest financial commitments?','Am I spending more than I earn?'];
 const suggestions=[{label:'What’s left this month?',prompt:examples[0]!},{label:'Where am I spending most?',prompt:examples[1]!}];
 export default function Chat(){
+  const {history}=useLocalSearchParams<{history?:string}>();
   const {top}=useSafeAreaInsets();
   const tabClearance=useTabBarClearance();
   const [id,setId]=useState<string>();
@@ -41,29 +42,35 @@ export default function Chat(){
   },[]);
   const [error,setError]=useState('');
   const [speaking,setSpeaking]=useState<string>();
+  const [reading,setReading]=useState<string>();
   const speechSession=useRef(0);
   const stopSpeech=useCallback(()=>{
     speechSession.current++;
     setSpeaking(undefined);
+    setReading(undefined);
     return Speech.stop();
   },[]);
   useFocusEffect(useCallback(()=>()=>{void stopSpeech().catch(()=>{});},[stopSpeech]));
+  useEffect(()=>{if(history==='1'){setSheet('history');router.setParams({history:undefined});}},[history]);
   const readAloud=async(turn:Turn)=>{
     setError('');
     try {
       await stopSpeech();
-      if(speaking===turn.id) return;
+      if(reading===turn.id) return;
       const current=++speechSession.current;
-      setSpeaking(turn.id);
       const limit=Math.min(2000,Speech.maxSpeechInputLength);
       const chunks=spokenReply(turn.answer).match(new RegExp(`[\\s\\S]{1,${limit}}`,'g')) ?? [];
+      if(!chunks.length) return;
+      setReading(turn.id);
       for(const [index,chunk] of chunks.entries()) {
         Speech.speak(chunk,{
-          onDone:()=>{if(index===chunks.length-1&&current===speechSession.current) setSpeaking(undefined);},
-          onError:()=>{if(current===speechSession.current){setSpeaking(undefined);setError('Your device could not read this response aloud.');}},
+          onStart:()=>{if(current===speechSession.current)setSpeaking(turn.id);},
+          onDone:()=>{if(index===chunks.length-1&&current===speechSession.current){setSpeaking(undefined);setReading(undefined);}},
+          onStopped:()=>{if(current===speechSession.current){setSpeaking(undefined);setReading(undefined);}},
+          onError:()=>{if(current===speechSession.current){void stopSpeech().catch(()=>{});setError('Your device could not read this response aloud.');}},
         });
       }
-    }catch{setSpeaking(undefined);setError('Your device could not start speech.');}
+    }catch{setSpeaking(undefined);setReading(undefined);setError('Your device could not start speech.');}
   };
   const account=useAccount();
   const refresh=useRefresh();
@@ -161,14 +168,18 @@ export default function Chat(){
             <Question text={turn.question}/>
             <View style={chatStyles.assistant}>
               <Reply text={turn.answer}/>
-              {Platform.OS!=='web'&&<ChatIcon icon={speaking===turn.id?VolumeX:Volume2} label={speaking===turn.id?'Stop reading':'Read aloud'} onPress={()=>void readAloud(turn)}/>}
+              {Platform.OS!=='web'&&<View style={styles.row}>
+                <ChatIcon icon={reading===turn.id?VolumeX:Volume2} label={reading===turn.id?'Stop reading':'Read aloud'} onPress={()=>void readAloud(turn)}/>
+                {speaking===turn.id&&<Nemo size={42} state="speaking"/>}
+              </View>}
             </View>
           </View>)}
           {!!pending&&<View style={chatStyles.exchange}>
             <Question text={pending}/>
-            <View style={chatStyles.assistant}>{partial?<Reply text={partial}/>:<View style={chatStyles.status}>
-              <ActivityIndicator color={color.green}/><Copy small>Nemo is checking your financial information…</Copy>
-            </View>}</View>
+            <View style={chatStyles.assistant}><View style={chatStyles.status}>
+              <Nemo size={42} state={partial?'responding':'thinking'}/>
+              {!partial&&<Copy small>Nemo is checking your financial information…</Copy>}
+            </View>{partial&&<Reply text={partial}/>}</View>
           </View>}
         </ScrollView>
         {!!id&&awayFromLatest&&<View style={chatStyles.jump}>
