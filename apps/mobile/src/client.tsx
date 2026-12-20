@@ -94,10 +94,31 @@ export async function authenticatedFetch(path:string,options:RequestInit = {},st
   const {data:{session}} = await auth.auth.getSession();
   if(!session) throw new Error('Sign in to continue.');
   if(options.signal?.aborted) throw new Error('Request cancelled.');
-  const response = await (streaming ? expoFetch : fetch)(apiRoot+'/v1'+path,{
-    ...options,headers:{Authorization:'Bearer '+session.access_token,
-      ...(options.body && !(options.body instanceof FormData) ? {'Content-Type':'application/json'} : {}),...options.headers}
-  });
+  // const response = await (streaming ? expoFetch : fetch)(apiRoot+'/v1'+path,{
+  //   ...options,headers:{Authorization:'Bearer '+session.access_token,
+  //     ...(options.body && !(options.body instanceof FormData) ? {'Content-Type':'application/json'} : {}),...options.headers}
+  // });
+
+  const isMultipart = options.body instanceof FormData;
+
+  const fetcher =
+    streaming || (Platform.OS !== 'web' && isMultipart)
+      ? expoFetch
+      : fetch;
+
+  const response = await fetcher(
+    apiRoot + '/v1' + path,
+    {
+      ...options,
+      headers: {
+        Authorization: 'Bearer ' + session.access_token,
+        ...(options.body && !isMultipart
+          ? { 'Content-Type': 'application/json' }
+          : {}),
+        ...options.headers,
+      },
+    }
+  );
   if(response.status===401) {
     await auth.auth.signOut({scope:'local'});
     throw new Error('Your session expired. Sign in again.');

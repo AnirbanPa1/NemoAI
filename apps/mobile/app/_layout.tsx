@@ -86,6 +86,7 @@ function Navigation({openNotes}:{openNotes:()=>void}){
   }
   return <Stack screenOptions={{headerShown:false,contentStyle:{backgroundColor:color.paper},animation:'fade'}}>
     <Stack.Protected guard={!session||recovery}><Stack.Screen name="index"/><Stack.Screen name="auth"/></Stack.Protected>
+    <Stack.Protected guard={!session&&!recovery}><Stack.Screen name="tour"/></Stack.Protected>
     <Stack.Protected guard={!!session&&!recovery&&!complete}><Stack.Screen name="setup"/></Stack.Protected>
     <Stack.Protected guard={!!session&&!recovery&&complete}><Stack.Screen name="(tabs)"/></Stack.Protected>
     <Stack.Protected guard={!!session&&!recovery&&complete}><Stack.Screen name="financial-profile"/></Stack.Protected>

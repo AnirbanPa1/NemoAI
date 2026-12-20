@@ -40,6 +40,27 @@ export function summarize(profile: Profile, records: {
   const extraCommitments = profile.commitments.filter(item => !item.includedInExpenses);
   const estimates = [...Object.values(profile.expenses), ...extraCommitments.flatMap(item => item.amount === undefined ? [] : [item.amount])];
   const estimateExpenses = estimates.length ? estimates.reduce((sum, amount) => sum+amount, 0) : null;
+  
+  const estimatedCategories = new Map<string, number>(Object.entries(profile.expenses));
+
+  for (const commitment of extraCommitments) {
+    if (commitment.amount === undefined) continue;
+
+    const category = 'Additional commitments';
+
+    estimatedCategories.set(
+      category,
+      (estimatedCategories.get(category) ?? 0)
+        + commitment.amount
+    );
+  }
+
+  const estimateBreakdown = [...estimatedCategories]
+    .map(([category, amount]) => ({
+      category,
+      amount,
+    }))
+    .sort((a, b) => b.amount - a.amount);
   const difference = (income: number | null, expenses: number | null) =>
     income === null || expenses === null ? null : income-expenses;
   const breakdown = [...categories].map(([category, amount]) => ({category, amount})).sort((a,b) => b.amount-a.amount);
@@ -70,7 +91,7 @@ export function summarize(profile: Profile, records: {
     incomeSources:incomeSources.map(({name,amount,frequency})=>({name,amount:amount??null,frequency})),
     commitments:profile.commitments.map(({name,amount,includedInExpenses}) => ({name,amount:amount ?? null,includedInExpenses})),
     existingDebt:profile.debt??null,
-    breakdown, budgets, goals,
+    breakdown, estimateBreakdown, budgets, goals,
     subscriptions:categories.get('Subscriptions') ?? null,
     recurringSubscriptions:{count:recurringSubscriptions.size,amount:[...recurringSubscriptions.values()].reduce((sum,item)=>sum+item,0)},
     discretionary, savingsContributions:plannedSavings,

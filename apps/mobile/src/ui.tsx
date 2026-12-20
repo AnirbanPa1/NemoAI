@@ -32,6 +32,82 @@ export function Button({children,onPress,subtle=false,busy=false,disabled=false,
     {busy?<ActivityIndicator color={foreground}/>:<><Text style={{color:foreground,fontSize:15,fontWeight:'700',textAlign:'center',flexShrink:1}}>{children}</Text>{arrow&&<ArrowUpRight color={foreground} size={17}/>}</>}
   </Pressable>;
 }
+export function CircleAction({
+  icon: Icon,
+  label,
+  accessibilityLabel,
+  onPress,
+  danger = false,
+  busy = false,
+  disabled = false,
+}: {
+  icon: typeof ArrowUpRight;
+  label: string;
+  accessibilityLabel?: string;
+  onPress: () => void;
+  danger?: boolean;
+  busy?: boolean;
+  disabled?: boolean;
+}) {
+  const foreground = danger ? color.warning : color.green;
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityState={{
+        disabled: disabled || busy,
+        busy,
+      }}
+      disabled={disabled || busy}
+      onPress={() => {
+        if (Platform.OS !== 'web') {
+          void Haptics.selectionAsync().catch(() => {});
+        }
+
+        onPress();
+      }}
+      style={({ pressed }) => [
+        actionStyles.item,
+        {
+          opacity: disabled ? 0.5 : pressed ? 0.72 : 1,
+        },
+      ]}
+    >
+      <View
+        style={[
+          actionStyles.circle,
+          {
+            backgroundColor: danger
+              ? '#F8E7E3'
+              : color.mint,
+          },
+        ]}
+      >
+        {busy ? (
+          <ActivityIndicator color={foreground} />
+        ) : (
+          <Icon
+            size={24}
+            strokeWidth={1.8}
+            color={foreground}
+          />
+        )}
+      </View>
+
+      <Text
+        style={[
+          actionStyles.label,
+          {
+            color: danger ? color.warning : color.ink,
+          },
+        ]}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
 export function Chip({label,selected,onPress}:{label:string;selected?:boolean;onPress:()=>void}){
   return <Pressable accessibilityRole="button" accessibilityState={{selected}} onPress={onPress} style={{minHeight:44,justifyContent:'center',paddingHorizontal:12,borderRadius:12,borderWidth:1,borderColor:selected?color.green:color.line,backgroundColor:selected?color.mint:color.white}}>
     <Text style={{color:color.ink,fontWeight:selected?'700':'500'}}>{label}</Text>
@@ -51,4 +127,26 @@ export function Progress({value,label}:{value:number;label:string}){
   const ratio=Math.max(0,Math.min(1,value));
   return <View accessible accessibilityRole="progressbar" accessibilityLabel={label} accessibilityValue={{min:0,max:100,now:Math.round(ratio*100)}} style={{height:8,backgroundColor:color.mint,borderRadius:6,overflow:'hidden'}}><View style={{width:`${ratio*100}%`,height:8,backgroundColor:value>1?color.warning:color.green,borderRadius:6}}/></View>;
 }
+const actionStyles = StyleSheet.create({
+  item: {
+    flex: 1,
+    minWidth: 0,
+    alignItems: 'center',
+    gap: 8,
+  },
+  circle: {
+    width: 64,
+    height: 64,
+    borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  label: {
+    fontSize: 12,
+    fontWeight: '600',
+    lineHeight: 16,
+    textAlign: 'center',
+  },
+});
 export {Nemo} from './nemo';

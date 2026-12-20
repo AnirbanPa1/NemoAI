@@ -1,4 +1,6 @@
 import {Tabs} from 'expo-router';
+import {PlatformPressable} from 'expo-router/react-navigation';
+import type {BottomTabBarButtonProps} from 'expo-router/tabs';
 import {useEffect} from 'react';
 import {CircleUserRound,House,List,MessageCircle,Target} from 'lucide-react-native';
 import {StyleSheet,View,useWindowDimensions} from 'react-native';
@@ -29,6 +31,7 @@ export default function Workspace(){
     tabBarActiveTintColor:color.ink,tabBarInactiveTintColor:color.secondary,
     tabBarStyle:[tabStyles.bar,{start:margin,end:margin,bottom:bottom+tabBarGap}],
     tabBarBackground:()=><View style={tabStyles.pill}/>,
+    tabBarButton:props=><DockButton {...props}/>,
     tabBarItemStyle:tabStyles.item,tabBarLabelStyle:tabStyles.label,
   }}>
   <Tabs.Screen name="home" options={{title:'Home',tabBarIcon:({focused})=><TabIcon icon={House} focused={focused}/>}}/>
@@ -38,6 +41,11 @@ export default function Workspace(){
   <Tabs.Screen name="profile" options={{title:'Profile',tabBarIcon:({focused})=><TabIcon icon={CircleUserRound} focused={focused}/>}}/>
 </Tabs>;}
 
+function DockButton(props:BottomTabBarButtonProps){
+  return <PlatformPressable {...props} android_ripple={{color:'#264A3722',borderless:false}}
+    pressOpacity={0.72} style={[props.style,tabStyles.hitArea]}/>;
+}
+
 function TabIcon({icon:Icon,focused,accent=false}:{icon:typeof House;focused:boolean;accent?:boolean}){
   return <View style={[tabStyles.icon,focused?tabStyles.selected:accent&&tabStyles.accent]}>
     <Icon size={19} strokeWidth={2} color={focused?color.white:accent?color.ink:color.secondary}/>
@@ -45,9 +53,10 @@ function TabIcon({icon:Icon,focused,accent=false}:{icon:typeof House;focused:boo
 }
 
 const tabStyles=StyleSheet.create({
-  bar:{position:'absolute',height:62,backgroundColor:'transparent',borderTopWidth:0,elevation:0,paddingHorizontal:5,paddingTop:5,paddingBottom:0},
+  bar:{position:'absolute',height:62,backgroundColor:'transparent',borderTopWidth:0,elevation:0,paddingHorizontal:5,paddingTop:5,paddingBottom:0,borderRadius:30,overflow:'hidden'},
   pill:{flex:1,backgroundColor:color.white,borderColor:color.line,borderWidth:1,borderRadius:30},
   item:{borderRadius:24},
+  hitArea:{borderRadius:30,overflow:'hidden'},
   label:{fontWeight:'700',fontSize:10},
   icon:{width:43,height:25,alignItems:'center',justifyContent:'center',borderRadius:20},
   selected:{backgroundColor:color.green},

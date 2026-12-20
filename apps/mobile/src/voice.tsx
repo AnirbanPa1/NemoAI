@@ -51,9 +51,20 @@ export function Voice({enabled,enable,apply,existing}:{enabled:boolean;enable:()
     if(!uri) throw new Error('Record a voice note first.');
     try{
       if(!upload) return;
-      const data=new FormData();
-      if(Platform.OS==='web') data.append('audio',await (await fetch(uri)).blob(),'setup.webm');
-      else data.append('audio',{uri,type:'audio/mp4',name:'setup.m4a'} as unknown as Blob);
+      const data = new FormData();
+
+        if (Platform.OS === 'web') {
+          const blob = await (await fetch(uri)).blob();
+          data.append('audio', blob, 'setup.webm');
+        } else {
+          const file = new File(uri);
+
+          if (!file.exists || file.size === 0) {
+            throw new Error('The recording is empty or unavailable.');
+          }
+
+          data.append('audio', file);
+        }
       const controller=new AbortController();
       request.current=controller;
       setTranscribing(true);

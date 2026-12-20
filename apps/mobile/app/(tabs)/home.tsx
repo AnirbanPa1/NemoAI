@@ -23,45 +23,159 @@ export default function Home(){
   const data=summary.data;
   if(summary.isPending) return <Loading/>;
   if(!data) return <Screen tab><Title>Home</Title><Issue message={errorText(summary.error)}/><Button onPress={()=>void summary.refetch()}>Try again</Button></Screen>;
-  const money=(value:number|null)=>formatMoney(value,data.currency);
-  const spent=data.breakdown.filter(item=>item.amount>0);
+
+  const money = (value: number | null) =>
+    formatMoney(value, data.currency);
+
+  const hasRecordedActivity =
+    data.recordedCoverage.incomeEntries > 0 ||
+    data.recordedCoverage.expenseEntries > 0 ||
+    data.recordedCoverage.statementEntries > 0;
+
+  const useEstimates = !hasRecordedActivity;
+
+  const displayedIncome = useEstimates
+    ? data.estimateIncome
+    : data.actualIncome;
+
+  const displayedExpenses = useEstimates
+    ? data.estimateExpenses
+    : data.actualExpenses;
+
+  const displayedRemaining = useEstimates
+    ? data.estimatedRemaining
+    : data.actualRemaining;
+
+  const partialEstimate =
+    data.missingExpenseCategories > 0 ||
+    data.unpricedIncomeSources > 0 ||
+    data.commitments.some(
+      item => !item.includedInExpenses && item.amount === null
+    ) ||
+    data.estimateIncome === null ||
+    data.estimateExpenses === null;
+
+  const partialRecorded =
+    data.actualIncome === null ||
+    data.actualExpenses === null;
+
+  const spent = (
+    useEstimates
+      ? (data.estimateBreakdown ?? [])
+      : data.breakdown
+  ).filter(item => item.amount > 0);
   const topCategories=spent.slice(0,chartColors.length);
   const otherAmount=spent.slice(chartColors.length).reduce((sum,item)=>sum+item.amount,0);
   const over=data.budgets.find(item=>item.remaining<0);
   const overall=data.budgets.find(item=>item.category===null);
   const activeGoal=data.goals.find(item=>item.remaining>0);
   const name=account.data?.profile.name?.trim().split(/\s+/)[0];
-  const insight=over?(over.category??'Monthly budget')+' is '+money(-over.remaining)+' over budget.':
-    spent[0]?spent[0].category+' was your largest spending category.':'Record an expense or import a statement to start.';
-
+  const insight = useEstimates
+    ? spent[0]
+      ? `${spent[0].category} is your largest estimated monthly expense at ${money(spent[0].amount)}.`
+      : displayedIncome !== null
+        ? `Your estimated monthly income is ${money(displayedIncome)}.`
+        : 'Complete your financial profile to get personalized insights.'
+    : over
+      ? `${over.category ?? 'Monthly budget'} is ${money(-over.remaining)} over budget.`
+      : spent[0]
+        ? `${spent[0].category} was your largest recorded spending category.`
+        : 'Add transactions to discover your spending patterns.';
   return <Screen tab contentStyle={homeStyles.content}>
     <View style={styles.spread}>
       <View style={homeStyles.flex}><Title>{name?'Hi, '+name+'.':'Home'}</Title></View>
       <Pressable accessibilityRole="button" accessibilityLabel="Talk to Nemo" onPress={()=>router.navigate('/nemo')} style={homeStyles.mascot}>
-        <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden><Nemo size={42} state={over?'concerned':data.goals.some(goal=>goal.remaining===0)?'happy':(data.actualRemaining??0)>0?'encouraging':'idle'}/></View>
+        <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden><Nemo size={42} state={over?'concerned':data.goals.some(goal=>goal.remaining===0)?'happy':(displayedRemaining ?? 0) > 0 ? 'encouraging' : 'idle'}/></View>
       </Pressable>
     </View>
-    <View style={homeStyles.hero}>
-      <View style={homeStyles.period}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Previous month" onPress={()=>setPeriod(shiftMonth(period,-1))} style={homeStyles.chevron}><ChevronLeft size={17} color={color.white}/></Pressable>
-        <Text style={homeStyles.heroLabel}>{monthName(data.month)}</Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Next month" onPress={()=>setPeriod(shiftMonth(period,1))} style={homeStyles.chevron}><ChevronRight size={17} color={color.white}/></Pressable>
+
+      <View style={homeStyles.hero}>
+        <View style={homeStyles.period}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Previous month"
+            onPress={() => setPeriod(shiftMonth(period, -1))}
+            style={homeStyles.chevron}
+          >
+            <ChevronLeft size={17} color={color.white} />
+          </Pressable>
+
+          <Text style={homeStyles.heroLabel}>
+            {monthName(data.month)}
+          </Text>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Next month"
+            onPress={() => setPeriod(shiftMonth(period, 1))}
+            style={homeStyles.chevron}
+          >
+            <ChevronRight size={17} color={color.white} />
+          </Pressable>
+        </View>
+
+        <Text style={homeStyles.heroLabel}>
+          {useEstimates
+            ? 'Estimated monthly surplus'
+            : 'Recorded cash flow'}
+        </Text>
+
+        <Text
+          adjustsFontSizeToFit
+          numberOfLines={1}
+          minimumFontScale={0.55}
+          style={[styles.amount, homeStyles.balance]}
+        >
+          {money(displayedRemaining)}
+        </Text>
+
+        <Text style={homeStyles.heroLabel}>
+          {useEstimates
+            ? 'Based on your financial profile'
+            : 'Recorded income minus recorded expenses'}
+        </Text>
+
+        <View style={homeStyles.metrics}>
+          <View style={homeStyles.metric}>
+            <Text style={homeStyles.heroLabel}>
+              {useEstimates ? 'Expected income' : 'Income'}
+            </Text>
+
+            <Text style={[styles.amount, homeStyles.metricAmount]}>
+              {money(displayedIncome)}
+            </Text>
+          </View>
+
+          <View style={homeStyles.metric}>
+            <Text style={homeStyles.heroLabel}>
+              {useEstimates ? 'Expected expenses' : 'Net expenses'}
+            </Text>
+
+            <Text style={[styles.amount, homeStyles.metricAmount]}>
+              {money(displayedExpenses)}
+            </Text>
+          </View>
+        </View>
+
+        {((useEstimates && partialEstimate) ||
+          (!useEstimates && partialRecorded)) && (
+          <Text style={homeStyles.coverageNote}>
+            {useEstimates
+              ? 'Partial estimate · Some planned amounts are missing.'
+              : 'Incomplete records · Some financial amounts are not yet recorded.'}
+          </Text>
+        )}
       </View>
-      <Text style={homeStyles.heroLabel}>Recorded cash flow</Text>
-      <Text adjustsFontSizeToFit numberOfLines={1} minimumFontScale={0.55} style={[styles.amount,homeStyles.balance]}>{money(data.actualRemaining)}</Text>
-      <Text style={homeStyles.heroLabel}>Recorded income minus recorded expenses</Text>
-      <View style={homeStyles.metrics}>
-        <View style={homeStyles.metric}><Text style={homeStyles.heroLabel}>Income</Text><Text style={[styles.amount,homeStyles.metricAmount]}>{money(data.actualIncome)}</Text></View>
-        <View style={homeStyles.metric}><Text style={homeStyles.heroLabel}>Net expenses</Text><Text style={[styles.amount,homeStyles.metricAmount]}>{money(data.actualExpenses)}</Text></View>
+      <View style={homeStyles.actions}>
+        <QuickAction label="Add expense" icon={ArrowUpRight} onPress={()=>router.navigate({pathname:'/activity',params:{action:'expense'}})}/>
+        <QuickAction label="Add income" icon={ArrowDownLeft} onPress={()=>router.navigate({pathname:'/activity',params:{action:'income'}})}/>
+        <QuickAction label="Import PDF" icon={FileUp} onPress={()=>router.push('/statements')}/>
       </View>
-    </View>
-    <View style={homeStyles.actions}>
-      <QuickAction label="Add expense" icon={ArrowUpRight} onPress={()=>router.navigate({pathname:'/activity',params:{action:'expense'}})}/>
-      <QuickAction label="Add income" icon={ArrowDownLeft} onPress={()=>router.navigate({pathname:'/activity',params:{action:'income'}})}/>
-      <QuickAction label="Import PDF" icon={FileUp} onPress={()=>router.push('/statements')}/>
-    </View>
     <View style={[styles.surface,homeStyles.section]}>
-      <View style={[styles.spread,homeStyles.sectionHeader]}><Heading>Spending</Heading>
+      <View style={[styles.spread,homeStyles.sectionHeader]}>
+        <Heading>
+          {useEstimates ? 'Expected spending' : 'Spending'}
+        </Heading>
         {spent.length>categoryPreview&&<Pressable accessibilityRole="button" accessibilityLabel={spendingExpanded?'Show fewer spending categories':'Show all spending categories'}
           accessibilityState={{expanded:spendingExpanded}} onPress={()=>setSpendingExpanded(!spendingExpanded)} style={homeStyles.link}>
           <Text style={homeStyles.linkText}>{spendingExpanded?'Show less':'See all'}</Text>
@@ -75,7 +189,17 @@ export default function Home(){
       {(spendingExpanded?spent:spent.slice(0,categoryPreview)).map((item,index)=><View style={[styles.spread,homeStyles.categoryRow]} key={item.category}>
         <View style={[homeStyles.labelRow,homeStyles.flex]}><View style={[homeStyles.dot,{backgroundColor:chartColors[index]??color.line}]}/><Text style={[homeStyles.body,homeStyles.flex]}>{item.category}</Text></View>
         <Text style={[homeStyles.body,styles.amount]}>{money(item.amount)}</Text>
-      </View>)}</>:<Copy small>No recorded expenses for this period.</Copy>}
+      </View>)}</>:<Copy small>
+        {useEstimates
+          ? displayedExpenses === 0
+            ? 'Your estimated expenses are zero.'
+            : displayedExpenses === null
+              ? 'No expense estimates have been provided.'
+              : 'Estimated spending breakdown is unavailable.'
+          : displayedExpenses === null
+            ? 'No recorded expenses for this period.'
+            : 'No positive net spending categories for this period.'}
+      </Copy>}
     </View>
     <View style={[styles.surface,homeStyles.section]}>
       <View style={[styles.spread,homeStyles.sectionHeader]}><Heading>Recent activity</Heading>
@@ -92,18 +216,46 @@ export default function Home(){
           </View>
           <Text style={[homeStyles.body,styles.amount]}>{item.type==='expense'?'−':item.type==='transfer'?'':'+'}{money(item.amount)}</Text>
         </View>;
-      }):<Copy small>No transactions recorded this month.</Copy>}
+      }):<Copy small>{useEstimates ? 'Add a transaction or import a statement to start tracking actual finances.' : 'No transactions recorded this month.'}</Copy>}
     </View>
     <View style={[styles.surface,homeStyles.details]}>
-      <Pressable accessibilityRole="button" accessibilityState={{expanded:estimatesExpanded}} onPress={()=>setEstimatesExpanded(!estimatesExpanded)} style={[styles.spread,homeStyles.detailRow]}>
-        <Text style={[homeStyles.body,homeStyles.flex]}>Monthly estimates</Text>
-        <Text style={[homeStyles.body,styles.amount]}>{money(data.estimatedRemaining)}</Text>
-        {estimatesExpanded?<ChevronUp size={15} color={color.green}/>:<ChevronDown size={15} color={color.green}/>}
-      </Pressable>
-      {estimatesExpanded&&<View style={homeStyles.detailContent}>
-        <Copy small>Income {money(data.estimateIncome)} · Expenses {money(data.estimateExpenses)}</Copy>
-        {(data.missingExpenseCategories>0||data.unpricedIncomeSources>0)&&<Copy small>Partial estimate · Some planned amounts are missing.</Copy>}
-      </View>}
+      {!useEstimates && (
+        <>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: estimatesExpanded }}
+            onPress={() => setEstimatesExpanded(!estimatesExpanded)}
+            style={[styles.spread, homeStyles.detailRow]}
+          >
+            <Text style={[homeStyles.body, homeStyles.flex]}>
+              Monthly estimates
+            </Text>
+
+            <Text style={[homeStyles.body, styles.amount]}>
+              {money(data.estimatedRemaining)}
+            </Text>
+
+            {estimatesExpanded
+              ? <ChevronUp size={15} color={color.green} />
+              : <ChevronDown size={15} color={color.green} />}
+          </Pressable>
+
+          {estimatesExpanded && (
+            <View style={homeStyles.detailContent}>
+              <Copy small>
+                Income {money(data.estimateIncome)} ·
+                Expenses {money(data.estimateExpenses)}
+              </Copy>
+
+              {partialEstimate && (
+                <Copy small>
+                  Partial estimate · Some planned amounts are missing.
+                </Copy>
+              )}
+            </View>
+          )}
+        </>
+      )}
       <View style={[styles.spread,homeStyles.detailRow]}><Text style={[homeStyles.body,homeStyles.flex]}>Current savings</Text><Text style={[homeStyles.body,styles.amount]}>{money(data.savings)}</Text></View>
       <View style={styles.divider}/>
       <Pressable accessibilityRole="button" onPress={()=>router.navigate('/plan')} style={[styles.spread,homeStyles.detailRow]}>
@@ -124,7 +276,43 @@ export default function Home(){
       {insightExpanded&&<View style={homeStyles.detailContent}>
         {data.recurringSubscriptions.count>0&&<Copy small>{data.recurringSubscriptions.count} subscription merchants also appeared last month. Their recorded charges total {money(data.recurringSubscriptions.amount)} this month.</Copy>}
         {data.discretionary[0]&&<Copy small>Review {data.discretionary[0].category.toLowerCase()}, where you recorded {money(data.discretionary[0].amount)} in net spending.</Copy>}
-        {(over||spent[0])&&<Pressable accessibilityRole="button" onPress={()=>over?router.navigate({pathname:'/plan',params:{month:data.month,budget:over.id}}):router.navigate({pathname:'/activity',params:{month:data.month,category:spent[0]?.category}})} style={homeStyles.link}><Text style={homeStyles.linkText}>{over?'Review budget':'View matching transactions'}</Text><ChevronRight size={14} color={color.green}/></Pressable>}
+        {(useEstimates || over || spent[0]) && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => {
+              if (useEstimates) {
+                router.push('/financial-profile');
+              } else if (over) {
+                router.navigate({
+                  pathname: '/plan',
+                  params: {
+                    month: data.month,
+                    budget: over.id,
+                  },
+                });
+              } else {
+                router.navigate({
+                  pathname: '/activity',
+                  params: {
+                    month: data.month,
+                    category: spent[0]?.category,
+                  },
+                });
+              }
+            }}
+            style={homeStyles.link}
+          >
+            <Text style={homeStyles.linkText}>
+              {useEstimates
+                ? 'Review financial profile'
+                : over
+                  ? 'Review budget'
+                  : 'View matching transactions'}
+            </Text>
+
+            <ChevronRight size={14} color={color.green} />
+          </Pressable>
+        )}
       </View>}
     </View>
   </Screen>;
@@ -145,6 +333,7 @@ const homeStyles=StyleSheet.create({
   period:{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginHorizontal:-8},
   chevron:{width:44,height:44,alignItems:'center',justifyContent:'center'},
   heroLabel:{fontSize:13,fontWeight:'600',color:'#F0F5E9',flexShrink:1},
+  coverageNote:{fontSize:11,fontWeight:'500',color:'#F0F5E9',marginTop:5,lineHeight:16},
   balance:{color:color.white,fontSize:37,letterSpacing:-1.8},
   metrics:{flexDirection:'row',flexWrap:'wrap',gap:14,borderTopWidth:1,borderTopColor:'#FFFFFF40',paddingTop:6,marginTop:4},
   metric:{flex:1,minWidth:100,gap:1},
